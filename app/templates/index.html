@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="page-title">Welcome</h1>
+<div class="empty-state">
+  <p>No bunkering operation in database.</p>
+  <p><a href="{{ url_for('main.operation_new') }}" class="btn">Create new operation</a></p>
+  <p><a href="{{ url_for('main.operations_list') }}">Operations &amp; data</a> — backup or restore database</p>
+  <p class="meta">Or import from Excel: <code>python scripts/import_workbook.py</code></p>
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Vessel Defaults{% endblock %}
+{% block content %}
+<h1 class="page-title">Vessel Defaults</h1>
+<p class="page-subtitle">Master data applied to new bunkering operations</p>
+
+<section class="card">
+  <form method="post" class="form-grid">
+    <div class="field">
+      <label for="vessel_name">Vessel Name</label>
+      <input id="vessel_name" name="vessel_name" value="{{ vessel.vessel_name }}" class="input">
+    </div>
+    <div class="field">
+      <label for="imo_number">IMO</label>
+      <input id="imo_number" name="imo_number" value="{{ vessel.imo_number }}" class="input">
+    </div>
+    <div class="field">
+      <label for="call_sign">Call Sign</label>
+      <input id="call_sign" name="call_sign" value="{{ vessel.call_sign }}" class="input">
+    </div>
+    <div class="field">
+      <label for="flag">Flag</label>
+      <input id="flag" name="flag" value="{{ vessel.flag }}" class="input">
+    </div>
+    <div class="field">
+      <label for="master_oow">Master / OOW</label>
+      <input id="master_oow" name="master_oow" value="{{ vessel.master_oow }}" class="input">
+    </div>
+    <div class="field">
+      <label for="chief_engineer">Chief Engineer</label>
+      <input id="chief_engineer" name="chief_engineer" value="{{ vessel.chief_engineer }}" class="input">
+    </div>
+    <div class="form-grid-full">
+      <button type="submit" class="btn">Save Vessel Defaults</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

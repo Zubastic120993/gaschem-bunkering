@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Tank Monitoring{% endblock %}
+{% block page_shell_class %} page-shell-wide{% endblock %}
+
+{% block extra_css %}
+{% if fuel_active is defined %}
+{% set fix_widths = [3.5] %}
+{% if fuel_active.hfo %}{% set fix_widths = fix_widths + [7.5] %}{% endif %}
+{% if fuel_active.mgo %}{% set fix_widths = fix_widths + [7.5] %}{% endif %}
+{% set last_fix_idx = fix_widths|length - 1 %}
+<style>
+  {% set ns = namespace(left=0) %}
+  {% for w in fix_widths %}
+  .monitoring-table .mon-fix-{{ loop.index0 }} {
+    left: {{ ns.left }}rem;
+    width: {{ w }}rem;
+    min-width: {{ w }}rem;
+    max-width: {{ w }}rem;
+  }
+  {% set ns.left = ns.left + w %}
+  {% endfor %}
+  .monitoring-table .mon-fix-{{ last_fix_idx }} {
+    box-shadow: 2px 0 6px rgba(26, 47, 74, 0.12);
+  }
+</style>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="monitoring-page">
+<h1 class="page-title">Tank Monitoring Log</h1>
+<p class="page-subtitle">
+  {% if not slots %}
+  No monitoring tanks — set ordered fuel on <a href="{{ url_for('main.bunker_info', op_id=operation.id) }}">Bunker Info</a>.
+  {% else %}
+  Hourly readings — <strong>Mass</strong> = old fuel (START) + new fuel (ΔV × VCF × ρ / 1000, ΔV vs row 1). Overfill in red.
+  {% endif %}
+</p>
+
+<form method="post" class="monitoring-form">
+  <section class="card monitoring-card">
+    {% if not slots %}
+    <p class="meta">Only tanks for ordered HFO and/or MGO appear here.</p>
+    {% else %}
+    <div class="table-scroll monitoring-scroll">
+      <table class="data-table monitoring-table"
+             data-hfo-density="{{ info.hfo_density if info and info.hfo_density is not none else '' }}"
+             data-mgo-density="{{ info.mgo_density if info and info.mgo_density is not none else '' }}">
+        <thead>
+          <tr class="mon-head-row-1">
+            <th rowspan="2" class="mon-fix mon-fix-0 mon-head-corner">#</th>
+            {% if fuel_active and fuel_active.hfo %}
+            <th rowspan="2" class="mon-fix mon-fix-1 mon-head-corner">VLSFO Time</th>
+            {% endif %}
+            {% if fuel_active and fuel_active.mgo %}
+            <th rowspan="2" class="mon-fix mon-fix-{% if fuel_active.hfo %}2{% else %}1{% endif %} mon-head-corner">LSMGO Time</th>
+            {% endif %}
+            <th rowspan="2" class="mon-col-trim mon-head-stacked">
+              <span class="th-label">Trim</span>
+              <span class="th-unit">m</span>
+            </th>
+            <th rowspan="2" class="mon-col-remarks">Remarks</th>
+            {% for slot in slots %}
+            <th colspan="8" class="mon-head-tank {% if 'HFO' in slot.grade %}grade-hfo{% else %}grade-mgo{% endif %}">
+              {{ slot.tank_id }} ({{ slot.grade }})
+            </th>
+            {% endfor %}
+          </tr>
+          <tr class="mon-head-row-2">
+            {% for slot in slots %}
+            <th class="mon-head-sub mon-head-stacked mon-tank-snd">
+              <span class="th-label">Snd/Ull</span><span class="th-unit">cm</span>
+            </th>
+            <th class="mon-head-sub mon-head-stacked mon-tank-mode">
+              <span class="th-label">Mode</span>
+            </th>
+            <th class="mon-head-sub mon-head-stacked mon-tank-calc num">
+              <span class="th-label">Vol Snd</span><span class="th-unit">m³</span>
+            </th>
+            <th class="mon-head-sub mon-head-stacked mon-tank-calc num">
+              <span class="th-label">Mass Snd</span><span class="th-unit">MT</span>
+            </th>
+            <th class="mon-head-sub mon-head-stacked mon-tank-temp">
+              <span class="th-label">Temp</span><span class="th-unit">°C</span>
+            </th>
+            <th class="mon-head-sub mon-head-stacked mon-tank-density">
+              <span class="th-label">Density</span><span class="th-unit">kg/m³</span>
+            </th>
+            <th class="mon-head-sub mon-head-stacked mon-tank-calc num">
+              <span class="th-label">Volume</span><span class="th-unit">m³</span>
+            </th>
+            <th class="mon-head-sub mon-head-stacked mon-tank-calc num mon-tank-end">
+              <span class="th-label">Mass</span><span class="th-unit">MT</span>
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for reading in readings %}
+          {% set rd_comp = computed.readings[loop.index0] if computed.readings else {} %}
+          {% set is_start_row = reading.reading_no == 1 or 'START' in (reading.label or '')|upper %}
+          <tr class="mon-reading-row"
+              data-grade-hfo="{{ 1 if fuel_active and fuel_active.hfo else 0 }}"
+              data-grade-mgo="{{ 1 if fuel_active and fuel_active.mgo else 0 }}"
+              data-is-start="{{ 1 if is_start_row else 0 }}">
+            <td class="mon-fix mon-fix-0 col-label"><strong>{{ reading.label or reading.reading_no }}</strong></td>
+            {% if fuel_active and fuel_active.hfo %}
+            <td class="mon-fix mon-fix-1"><input name="vlsfo_{{ reading.id }}" type="time" step="60" value="{{ reading.vlsfo_time.strftime('%H:%M') if reading.vlsfo_time else '' }}" class="input-sm mon-time-input" data-fuel="hfo"></td>
+            {% endif %}
+            {% if fuel_active and fuel_active.mgo %}
+            <td class="mon-fix mon-fix-{% if fuel_active.hfo %}2{% else %}1{% endif %}"><input name="lsmgo_{{ reading.id }}" type="time" step="60" value="{{ reading.lsmgo_time.strftime('%H:%M') if reading.lsmgo_time else '' }}" class="input-sm mon-time-input" data-fuel="mgo"></td>
+            {% endif %}
+            <td class="mon-col-trim"><input name="trim_{{ reading.id }}" type="text" inputmode="decimal" value="{{ reading.trim if reading.trim is not none else '' }}" class="input-sm"></td>
+            <td class="mon-col-remarks"><input name="remarks_{{ reading.id }}" value="{{ reading.remarks }}" class="input-sm"></td>
+            {% for slot in slots %}
+            {% set val = val_by_reading.get(reading.id, {}).get(slot.slot_index) %}
+            {% set tv = rd_comp.tanks.get(slot.slot_index, {}) if rd_comp else {} %}
+            {% if val %}
+            <td class="mon-tank-snd"><input name="v_{{ val.id }}_snd" type="text" inputmode="decimal" value="{{ val.snd_cm if val.snd_cm is not none else '' }}" class="input-sm"></td>
+            {% set mode_eff = modes_effective.get(val.id, '') if modes_effective is defined else val.mode %}
+            <td class="mon-tank-mode" data-grade="{{ slot.grade }}">
+              <select name="v_{{ val.id }}_mode" class="input-sm mon-mode-select" data-sounding-only="{{ 0 if tank_supports_ullage(slot.tank_id) else 1 }}">
+                <option value="" {% if not mode_eff %}selected{% endif %}></option>
+                <option value="Sounding" {% if mode_eff == 'Sounding' %}selected{% endif %}>Sounding</option>
+                {% if tank_supports_ullage(slot.tank_id) %}
+                <option value="Ullage" {% if mode_eff == 'Ullage' %}selected{% endif %}>Ullage</option>
+                {% endif %}
+              </select>
+            </td>
+            <td class="mon-tank-calc calc num">{{ "%.3f"|format(tv.vol_by_snd) if tv.vol_by_snd is not none else "" }}</td>
+            <td class="mon-tank-calc calc num">{{ "%.3f"|format(tv.mass_by_snd) if tv.mass_by_snd is not none else "" }}</td>
+            {% set temp_eff = temps_effective.get(val.id) if temps_effective is defined else val.temp_c %}
+            <td class="mon-tank-temp" data-grade="{{ slot.grade }}" data-val-id="{{ val.id }}"
+                data-saved-temp="{{ temp_eff if temp_eff is not none else '' }}">
+              {% if mode_eff %}
+              <input name="v_{{ val.id }}_temp" type="text" inputmode="decimal"
+                     value="{{ temp_eff if temp_eff is not none else '' }}" class="input-sm mon-temp-input">
+              {% endif %}
+            </td>
+            <td class="mon-tank-density" data-grade="{{ slot.grade }}" data-val-id="{{ val.id }}"
+                data-saved-density="{{ val.density if val.density is not none else '' }}">
+              {% if tv.density_show %}
+                {% if tv.density_editable %}
+              <input name="v_{{ val.id }}_density" type="text" inputmode="decimal" value="{{ val.density if val.density is not none else '' }}" class="input-sm mon-density-input">
+                {% else %}
+              <span class="mon-density-display num">{{ "%.1f"|format(tv.density) if tv.density is not none else "" }}</span>
+                {% endif %}
+              {% endif %}
+            </td>
+            <td class="mon-tank-volume{% if tv.overfill %} overfill risk-danger{% endif %}">
+              <input name="v_{{ val.id }}_volume" type="text" inputmode="decimal" value="{{ val.volume_m3 if val.volume_m3 is not none else '' }}" class="input-sm">
+            </td>
+            <td class="mon-tank-calc calc num mon-tank-end">{{ "%.3f"|format(tv.mass_mt) if tv.mass_mt is not none else "" }}</td>
+            {% else %}
+            <td class="mon-tank-snd"></td>
+            <td class="mon-tank-mode"></td>
+            <td class="mon-tank-calc calc num"></td>
+            <td class="mon-tank-calc calc num"></td>
+            <td class="mon-tank-temp"></td>
+            <td class="mon-tank-density"></td>
+            <td class="mon-tank-volume"></td>
+            <td class="mon-tank-calc calc num mon-tank-end"></td>
+            {% endif %}
+            {% endfor %}
+          </tr>
+          {% endfor %}
+          <tr class="total-row">
+            <td class="mon-fix mon-fix-0"><strong>LATEST</strong></td>
+            {% if fuel_active and fuel_active.hfo %}<td class="mon-fix mon-fix-1"></td>{% endif %}
+            {% if fuel_active and fuel_active.mgo %}<td class="mon-fix mon-fix-{% if fuel_active.hfo %}2{% else %}1{% endif %}"></td>{% endif %}
+            <td class="mon-col-trim"></td>
+            <td class="mon-col-remarks"></td>
+            {% for slot in slots %}
+            {% set lat = computed.latest.get(slot.slot_index, {}) %}
+            <td class="mon-tank-snd"></td>
+            <td class="mon-tank-mode"></td>
+            <td class="mon-tank-calc calc num">{{ "%.3f"|format(lat.vol_by_snd) if lat.vol_by_snd is not none else "" }}</td>
+            <td class="mon-tank-calc calc num">{{ "%.3f"|format(lat.mass_by_snd) if lat.mass_by_snd is not none else "" }}</td>
+            <td class="mon-tank-temp"></td>
+            <td class="mon-tank-density num">{{ "%.1f"|format(lat.density) if lat.density is not none else "" }}</td>
+            <td class="mon-tank-calc calc num">{{ "%.3f"|format(lat.volume_m3) if lat.volume_m3 is not none else "" }}</td>
+            <td class="mon-tank-calc calc num mon-tank-end">{{ "%.3f"|format(lat.mass_mt) if lat.mass_mt is not none else "" }}</td>
+            {% endfor %}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <button type="submit" class="btn">Save Monitoring Log</button>
+    {% endif %}
+  </section>
+</form>
+</div>
+{% endblock %}

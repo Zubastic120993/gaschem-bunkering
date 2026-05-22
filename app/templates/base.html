@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Bunkering Monitor{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Bunkering Monitor</div>
+    <nav>
+      {% set ep = request.endpoint %}
+      {% set op_id = request.view_args.get('op_id') if request.view_args else none %}
+      {% if operation %}
+      <a href="{{ url_for('main.bunker_info', op_id=operation.id) }}"
+         class="{% if ep == 'main.bunker_info' and (not op_id or op_id == operation.id) %}active{% endif %}">Bunker Info</a>
+      <a href="{{ url_for('main.bunker_plan', op_id=operation.id) }}"
+         class="{% if ep == 'main.bunker_plan' and (not op_id or op_id == operation.id) %}active{% endif %}">Bunker Plan</a>
+      <a href="{{ url_for('main.monitoring', op_id=operation.id) }}"
+         class="{% if ep == 'main.monitoring' and (not op_id or op_id == operation.id) %}active{% endif %}">Monitoring</a>
+      <a href="{{ url_for('main.index') }}"
+         class="{% if ep == 'main.index' %}active{% endif %}">Summary</a>
+      {% endif %}
+      <a href="{{ url_for('main.settings_vessel') }}" class="{% if ep == 'main.settings_vessel' %}active{% endif %}">Vessel</a>
+      <a href="{{ url_for('main.settings_tanks') }}" class="{% if ep == 'main.settings_tanks' %}active{% endif %}">Tanks</a>
+      <a href="{{ url_for('main.settings_sounding') }}" class="{% if ep == 'main.settings_sounding' %}active{% endif %}">Soundings</a>
+      {% if operation %}
+      <a href="{{ url_for('main.export_excel', op_id=operation.id) }}"
+         class="{% if ep == 'main.export_excel' %}active{% endif %}">Export</a>
+      {% endif %}
+      <a href="{{ url_for('main.operations_list') }}"
+         class="{% if ep in ('main.operations_list', 'main.operation_open', 'main.operation_activate', 'main.operation_rename', 'main.operation_delete', 'main.data_backup', 'main.data_restore') %}active{% endif %}">Data</a>
+      <a href="{{ url_for('main.operation_new') }}" class="nav-cta">+ New Operation</a>
+    </nav>
+  </header>
+  <main class="content">
+    <div class="page-shell{% block page_shell_class %}{% endblock %}">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}
+          <div class="flash {{ cat }}">{{ msg }}</div>
+        {% endfor %}
+      {% endwith %}
+      {% include "partials/vessel_banner.html" %}
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

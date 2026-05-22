@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Summary — Bunkering{% endblock %}
+{% block content %}
+<h1 class="page-title">Bunkering Summary</h1>
+{% if not operation %}
+<div class="empty-state">
+  <p>No operation loaded.</p>
+  <p><a href="{{ url_for('main.operation_new') }}">Create a new operation</a> or import from Excel.</p>
+</div>
+{% else %}
+<p class="page-subtitle">
+  {% if not slots %}
+  No tanks to show — enter ordered HFO and/or MGO on <a href="{{ url_for('main.bunker_info', op_id=operation.id) }}">Bunker Info</a>.
+  {% else %}
+  Progress by fuel grade — {{ slots|length }} monitoring tank{{ 's' if slots|length != 1 else '' }}
+  {% endif %}
+</p>
+
+{% if sidebar_stats and sidebar_stats.grade_blocks %}
+<div class="kpi-row">
+  {% for block in sidebar_stats.grade_blocks %}
+  <div class="kpi-card {% if 'HFO' in block.grade %}kpi-hfo{% elif 'MGO' in block.grade %}kpi-mgo{% endif %}">
+    <label>{{ block.label }}</label>
+    <div class="value">{{ "%.1f"|format(block.ordered_mt) }} MT · {{ "%.1f"|format(block.vol_at_load) }} m³</div>
+    {% if block.planned_m3 %}
+    <div class="meta">Planned {{ "%.1f"|format(block.planned_m3) }} m³</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% macro tank_progress_table(title, subtitle, grade_tables) %}
+<section class="card summary-table-section">
+  <h2 class="card-title">{{ title }}</h2>
+  <p class="page-subtitle summary-table-desc">{{ subtitle }}</p>
+  {% for gt in grade_tables %}
+  <div class="summary-grade-block {% if 'HFO' in gt.grade %}grade-hfo{% elif 'MGO' in gt.grade %}grade-mgo{% endif %}">
+    <h3 class="summary-grade-heading">
+      {% if 'HFO' in gt.grade %}
+      <span class="badge-fuel badge-hfo">{{ gt.grade }}</span>
+      {% elif 'MGO' in gt.grade %}
+      <span class="badge-fuel badge-mgo">{{ gt.grade }}</span>
+      {% else %}
+      {{ gt.grade }}
+      {% endif %}
+    </h3>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Tank</th><th class="num">Plan (m³)</th><th class="num">OBQ (m³)</th>
+            <th class="num">Current Vol</th><th class="num">Bunkered Vol</th><th class="num">Bunkered Mass (MT)</th>
+            <th class="num">% of Plan</th><th class="num">Avg Speed</th><th class="num">Last Speed</th><th>ETA</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in gt.rows %}
+          {% set pct = row.pct_of_plan * 100 if row.pct_of_plan is not none else none %}
+          <tr class="{% if pct and pct > 100 %}risk-danger{% elif pct and pct > 90 %}risk-warn{% endif %}">
+            <td><strong>{{ row.tank_id }}</strong></td>
+            <td class="num">{{ "%.3f"|format(row.plan_bunker_m3) if row.plan_bunker_m3 is not none else "" }}</td>
+            <td class="num">{{ "%.3f"|format(row.obq_m3) if row.obq_m3 is not none else "" }}</td>
+            <td class="num">{{ "%.3f"|format(row.current_vol_m3) if row.current_vol_m3 is not none else "" }}</td>
+            <td class="num">{{ "%.3f"|format(row.bunkered_vol_m3) if row.bunkered_vol_m3 is not none else "" }}</td>
+            <td class="num">{{ "%.3f"|format(row.bunkered_mass_mt) if row.bunkered_mass_mt is not none else "" }}</td>
+            <td class="num">{% if pct is not none %}{{ "%.1f"|format(pct) }}%{% endif %}</td>
+            <td class="num">{{ "%.2f"|format(row.avg_speed_m3h) if row.avg_speed_m3h is not none else "" }}</td>
+            <td class="num">{{ "%.2f"|format(row.last_speed_m3h) if row.last_speed_m3h is not none else "" }}</td>
+            <td>{{ row.eta or "" }}</td>
+          </tr>
+          {% endfor %}
+          {% if gt.totals %}
+          {% set tpct = gt.totals.pct_of_plan * 100 if gt.totals.pct_of_plan is not none else none %}
+          <tr class="total-row">
+            <td><strong>TOTAL</strong></td>
+            <td class="num">{{ "%.3f"|format(gt.totals.plan_bunker_m3) if gt.totals.plan_bunker_m3 is not none else "" }}</td>
+            <td class="num">{{ "%.3f"|format(gt.totals.obq_m3) if gt.totals.obq_m3 is not none else "" }}</td>
+            <td class="num">{{ "%.3f"|format(gt.totals.current_vol_m3) if gt.totals.current_vol_m3 is not none else "" }}</td>
+            <td class="num">{{ "%.3f"|format(gt.totals.bunkered_vol_m3) if gt.totals.bunkered_vol_m3 is not none else "" }}</td>
+            <td class="num">{{ "%.3f"|format(gt.totals.bunkered_mass_mt) if gt.totals.bunkered_mass_mt is not none else "" }}</td>
+            <td class="num">{% if tpct is not none %}{{ "%.1f"|format(tpct) }}%{% endif %}</td>
+            <td class="num"></td>
+            <td class="num"></td>
+            <td></td>
+          </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endmacro %}
+
+{% if summary %}
+{{ tank_progress_table(
+  "By volume",
+  "Manually-entered Volume from Tank Monitoring — per fuel grade.",
+  summary.by_volume
+) }}
+
+{{ tank_progress_table(
+  "By soundings",
+  "Volume from Sounding/Ullage + trim (Vol Snd) — per fuel grade.",
+  summary.by_soundings
+) }}
+
+<section class="card summary-table-section">
+  <h2 class="card-title">By grade — ordered vs bunkered</h2>
+  <p class="page-subtitle summary-table-desc">Compares Bunker Info ordered MT to bunkered mass from both views above.</p>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Grade</th>
+          <th class="num">Ordered (MT)</th>
+          <th class="num">Bunkered by Vol (MT)</th>
+          <th class="num">Bunkered by Snd (MT)</th>
+          <th class="num">Diff Vol (MT)</th>
+          <th class="num">Diff Snd (MT)</th>
+          <th class="num">% Vol</th>
+          <th class="num">% Snd</th>
+          <th class="num">Density @15°C</th>
+          <th class="num">Vol @ Load (m³)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in summary.by_grade %}
+        <tr class="{% if 'HFO' in row.grade %}grade-hfo{% elif 'MGO' in row.grade %}grade-mgo{% endif %}">
+          <td>
+            {% if 'HFO' in row.grade %}
+            <span class="badge-fuel badge-hfo">{{ row.grade }}</span>
+            {% elif 'MGO' in row.grade %}
+            <span class="badge-fuel badge-mgo">{{ row.grade }}</span>
+            {% else %}
+            {{ row.grade }}
+            {% endif %}
+          </td>
+          <td class="num">{{ "%.1f"|format(row.ordered_mt) if row.ordered_mt is not none else "" }}</td>
+          <td class="num">{{ "%.3f"|format(row.bunkered_by_vol_mt) if row.bunkered_by_vol_mt is not none else "" }}</td>
+          <td class="num">{{ "%.3f"|format(row.bunkered_by_snd_mt) if row.bunkered_by_snd_mt is not none else "" }}</td>
+          <td class="num">{{ "%.1f"|format(row.diff_vol_mt) if row.diff_vol_mt is not none else "" }}</td>
+          <td class="num">{{ "%.1f"|format(row.diff_snd_mt) if row.diff_snd_mt is not none else "" }}</td>
+          <td class="num">{% if row.pct_vol is not none %}{{ "%.1f"|format(row.pct_vol * 100) }}%{% endif %}</td>
+          <td class="num">{% if row.pct_snd is not none %}{{ "%.1f"|format(row.pct_snd * 100) }}%{% endif %}</td>
+          <td class="num">{{ "%.1f"|format(row.density) if row.density is not none else "" }}</td>
+          <td class="num">{{ "%.3f"|format(row.vol_at_load_m3) if row.vol_at_load_m3 is not none else "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

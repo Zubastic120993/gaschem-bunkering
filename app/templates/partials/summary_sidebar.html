@@ -1,0 +1,51 @@
+{% if sidebar_stats %}
+<aside class="layout-split-aside summary-panel">
+  {% for block in sidebar_stats.grade_blocks %}
+  <div class="card card-compact grade-summary-card {% if 'HFO' in block.grade %}grade-hfo{% elif 'MGO' in block.grade %}grade-mgo{% endif %}">
+    <h3 class="card-title">{{ block.label }}</h3>
+    <div class="stat-grid">
+      <div class="stat-item">
+        <label>Ordered</label>
+        <div class="stat-value">{{ "%.1f"|format(block.ordered_mt) }} <span class="stat-unit">MT</span></div>
+      </div>
+      <div class="stat-item">
+        <label>Vol @ Load</label>
+        <div class="stat-value">{{ "%.1f"|format(block.vol_at_load) }} <span class="stat-unit">m³</span></div>
+      </div>
+      {% if block.planned_m3 %}
+      <div class="stat-item">
+        <label>Planned</label>
+        <div class="stat-value">{{ "%.1f"|format(block.planned_m3) }} <span class="stat-unit">m³</span></div>
+      </div>
+      {% endif %}
+      {% if block.free_capacity_m3 is not none %}
+      <div class="stat-item">
+        <label>Free Capacity</label>
+        <div class="stat-value">{{ "%.1f"|format(block.free_capacity_m3) }} <span class="stat-unit">m³</span></div>
+      </div>
+      {% endif %}
+      {% if block.max_utilization_pct is not none %}
+      <div class="stat-item">
+        <label>Max Utilization</label>
+        <div class="stat-value {% if block.risk == 'danger' %}text-danger{% elif block.risk == 'warn' %}text-warn{% endif %}">
+          {{ "%.0f"|format(block.max_utilization_pct) }}%
+        </div>
+      </div>
+      {% endif %}
+    </div>
+    {% if block.warnings %}
+    <ul class="alert-list">
+      {% for level, msg in block.warnings[:4] %}
+      <li class="alert-{{ level }}">{{ msg }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="card card-compact">
+    <h3 class="card-title">Live Summary</h3>
+    <p class="meta">Enter ordered fuel on Bunker Info to see grade summaries.</p>
+  </div>
+  {% endfor %}
+</aside>
+{% endif %}

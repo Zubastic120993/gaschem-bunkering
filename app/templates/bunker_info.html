@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Bunker Info{% endblock %}
+{% block content %}
+<h1 class="page-title">Bunker Info</h1>
+<p class="page-subtitle">Supply details and fuel grades ordered for this operation.</p>
+
+<div class="layout-split">
+  <div class="layout-split-main">
+    <form method="post" id="bunker-info-form" data-operation-id="{{ operation.id }}">
+      <section class="card">
+        <h2 class="card-title">Supply Details</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label for="supplier">Supplier</label>
+            <input id="supplier" name="supplier" value="{{ info.supplier }}" class="input">
+          </div>
+          <div class="field">
+            <label for="bunker_barge">Bunker Barge</label>
+            <input id="bunker_barge" name="bunker_barge" value="{{ info.bunker_barge }}" class="input">
+          </div>
+          <div class="field">
+            <label for="barge_imo">Barge IMO</label>
+            <input id="barge_imo" name="barge_imo" value="{{ info.barge_imo }}" class="input">
+          </div>
+          <div class="field">
+            <label for="port">Port</label>
+            <input id="port" name="port" value="{{ info.port }}" class="input">
+          </div>
+          <div class="field">
+            <label for="berth">Berth</label>
+            <input id="berth" name="berth" value="{{ info.berth }}" class="input">
+          </div>
+          <div class="field">
+            <label for="bdn_number">BDN</label>
+            <input id="bdn_number" name="bdn_number" value="{{ info.bdn_number }}" class="input">
+          </div>
+          <div class="field">
+            <label for="date_start">Date Start</label>
+            <input id="date_start" type="date" name="date_start" value="{{ info.date_start }}" class="input">
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">Fuel Grades Ordered</h2>
+        <div class="table-scroll">
+          <table class="data-table" id="fuel-grades-table">
+            <thead>
+              <tr>
+                <th>Grade</th>
+                <th class="num">Ordered (MT)</th>
+                <th class="num">Density @15</th>
+                <th class="num">Load Temp °C</th>
+                <th class="num">VCF (54B)</th>
+                <th class="num">Vol @ Load (m³)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="grade-hfo" data-grade="hfo">
+                <td class="fuel-cell"><span class="badge-fuel badge-hfo">HFO / VLSFO</span></td>
+                <td><input name="hfo_ordered_mt" type="number" step="0.001" value="{{ hfo_fuel.ordered_display }}" class="input fuel-input" data-fuel="hfo" data-role="ordered"></td>
+                <td><input name="hfo_density" type="number" step="0.1" value="{{ hfo_fuel.density_display }}" class="input fuel-input" data-fuel="hfo" data-role="density"></td>
+                <td><input name="hfo_load_temp" type="number" step="0.1" value="{{ hfo_fuel.temp_display }}" class="input fuel-input" data-fuel="hfo" data-role="temp"></td>
+                <td class="calc num" id="hfo-vcf-cell">{{ hfo_fuel.vcf_display }}</td>
+                <td class="calc num" id="hfo-vol-cell">{{ hfo_fuel.vol_display }}</td>
+              </tr>
+              <tr class="grade-mgo" data-grade="mgo">
+                <td class="fuel-cell"><span class="badge-fuel badge-mgo">MGO / MDO</span></td>
+                <td><input name="mgo_ordered_mt" type="number" step="0.001" value="{{ mgo_fuel.ordered_display }}" class="input fuel-input" data-fuel="mgo" data-role="ordered"></td>
+                <td><input name="mgo_density" type="number" step="0.1" value="{{ mgo_fuel.density_display }}" class="input fuel-input" data-fuel="mgo" data-role="density"></td>
+                <td><input name="mgo_load_temp" type="number" step="0.1" value="{{ mgo_fuel.temp_display }}" class="input fuel-input" data-fuel="mgo" data-role="temp"></td>
+                <td class="calc num" id="mgo-vcf-cell">{{ mgo_fuel.vcf_display }}</td>
+                <td class="calc num" id="mgo-vol-cell">{{ mgo_fuel.vol_display }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <button type="submit" class="btn">Save Bunker Info</button>
+    </form>
+  </div>
+  {% include "partials/summary_sidebar.html" %}
+</div>
+{% endblock %}

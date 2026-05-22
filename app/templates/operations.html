@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Operations &amp; Data{% endblock %}
+{% block content %}
+<h1 class="page-title">Operations &amp; Data</h1>
+<p class="page-subtitle">Open a saved bunkering job or back up / restore the full database file.</p>
+
+<section class="card">
+  <div class="card-header-row">
+    <h2 class="card-title">Saved operations</h2>
+    <a href="{{ url_for('main.operation_new') }}" class="btn btn-sm">+ New operation</a>
+  </div>
+  {% if operations %}
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Name</th>
+          <th>Status</th>
+          <th>Port</th>
+          <th>Date</th>
+          <th>Fuel ordered</th>
+          <th>Created</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for op in operations %}
+        {% set item = op._list_item %}
+        <tr class="{% if op.status == 'active' %}row-active-op{% endif %}">
+          <td>{{ op.id }}</td>
+          <td>
+            <form method="post" action="{{ url_for('main.operation_rename', op_id=op.id) }}" class="inline-rename-form">
+              <input type="text" name="name" value="{{ op.name }}" class="input input-sm" required>
+              <button type="submit" class="btn btn-sm btn-ghost" title="Save name">Save</button>
+            </form>
+          </td>
+          <td>
+            {% if op.status == 'active' %}
+            <span class="badge badge-active">Active</span>
+            {% else %}
+            <span class="badge">{{ op.status }}</span>
+            {% endif %}
+          </td>
+          <td>{{ item.port or "—" }}</td>
+          <td>{{ item.date_start.strftime('%Y-%m-%d') if item.date_start else "—" }}</td>
+          <td class="meta">{{ item.fuel_summary or "—" }}</td>
+          <td class="meta">{{ op.created_at.strftime('%Y-%m-%d %H:%M') if op.created_at else "" }}</td>
+          <td class="op-actions">
+            <a href="{{ url_for('main.operation_open', op_id=op.id) }}" class="btn btn-sm">Open</a>
+            {% if op.status != 'active' %}
+            <form method="post" action="{{ url_for('main.operation_activate', op_id=op.id) }}" class="inline-form">
+              <button type="submit" class="btn btn-sm btn-ghost">Set active</button>
+            </form>
+            {% endif %}
+            <form method="post" action="{{ url_for('main.operation_delete', op_id=op.id) }}" class="inline-form"
+                  onsubmit="return confirm('Delete operation #{{ op.id }} and all its readings? This cannot be undone.');">
+              <button type="submit" class="btn btn-sm btn-danger-ghost">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="meta">No operations yet. <a href="{{ url_for('main.operation_new') }}">Create one</a> or import from Excel.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2 class="card-title">Database backup &amp; restore</h2>
+  <p class="page-subtitle" style="margin-top:0">
+    All app data lives in one file:
+    <code class="code-path">{{ db_path }}</code>
+  </p>
+  <div class="data-actions">
+    <a href="{{ url_for('main.data_backup') }}" class="btn">Download backup (.db)</a>
+    <form method="post" action="{{ url_for('main.data_restore') }}" enctype="multipart/form-data" class="restore-form">
+      <label class="btn btn-secondary">
+        Restore from backup
+        <input type="file" name="database" accept=".db,.sqlite,.sqlite3" required hidden
+               onchange="if(this.files.length) this.form.submit()">
+      </label>
+    </form>
+  </div>
+  <p class="meta warn-text">After restore, stop the app (Ctrl+C in Terminal) and start it again so the new database loads.</p>
+</section>
+{% endblock %}

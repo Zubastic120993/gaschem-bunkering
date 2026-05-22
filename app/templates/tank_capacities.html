@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Tank Capacities{% endblock %}
+{% block content %}
+<h1 class="page-title">Tank Capacities</h1>
+<p class="page-subtitle">
+  All vessel tanks — tick <strong>Receives bunkering</strong> for tanks used in the bunker plan and monitoring (typically 5).
+</p>
+
+<section class="card">
+  <form method="post">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Receives bunkering</th>
+            <th>Tank</th>
+            <th>Grade</th>
+            <th class="num">VNET (m³)</th>
+            <th class="num">Fill %</th>
+            <th class="num">Density</th>
+            <th>Role</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in tanks %}
+          <tr class="{% if t.grade_group == 'VLSFO' %}grade-hfo{% else %}grade-mgo{% endif %} {% if not t.can_bunker %}tank-storage{% endif %}">
+            <td class="text-center">
+              <input type="checkbox" name="t_{{ t.tank_id }}_can_bunker" value="1" {% if t.can_bunker %}checked{% endif %}
+                     aria-label="Receives bunkering — {{ t.tank_id }}">
+            </td>
+            <td><strong>{{ t.tank_id }}</strong></td>
+            <td>
+              {% if t.grade_group == 'VLSFO' %}
+              <span class="badge-fuel badge-hfo">{{ t.grade_group }}</span>
+              {% else %}
+              <span class="badge-fuel badge-mgo">{{ t.grade_group }}</span>
+              {% endif %}
+            </td>
+            <td><input name="t_{{ t.tank_id }}_vnet" type="number" step="0.1" value="{{ t.vnet_m3 }}" class="input"></td>
+            <td><input name="t_{{ t.tank_id }}_fill" type="number" step="0.01" value="{{ t.fill_pct }}" class="input"></td>
+            <td><input name="t_{{ t.tank_id }}_density" type="number" step="0.001" value="{{ t.density_tm3 }}" class="input"></td>
+            <td>
+              {% if t.can_bunker %}
+              <span class="badge badge-active">Bunkering</span>
+              {% else %}
+              <span class="badge badge-draft">Storage / other</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <button type="submit" class="btn">Save Tank Capacities</button>
+  </form>
+</section>
+{% endblock %}

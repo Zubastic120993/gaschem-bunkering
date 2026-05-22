@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Sounding Tables{% endblock %}
+{% block content %}
+<h1 class="page-title">Sounding Tables</h1>
+<p class="page-subtitle">Calibration data with trim interpolation</p>
+
+<div class="tab-pills">
+  {% for t in tanks %}
+  <a href="?tank={{ t }}" class="{% if t == tank_id %}active{% endif %}">{{ t }}</a>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th>SND cm</th>{% if tank_supports_ullage(tank_id) %}<th>Ullage</th>{% endif %}<th class="num">VTr -6</th><th class="num">-4</th><th class="num">-3</th><th class="num">-2</th><th class="num">-1</th><th class="num">0</th><th class="num">+1</th><th class="num">+2</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td>{{ r.snd_cm }}</td>{% if tank_supports_ullage(tank_id) %}<td>{{ r.ullage_cm }}</td>{% endif %}
+          <td class="num">{{ r.v_tr_m6 }}</td><td class="num">{{ r.v_tr_m4 }}</td><td class="num">{{ r.v_tr_m3 }}</td>
+          <td class="num">{{ r.v_tr_m2 }}</td><td class="num">{{ r.v_tr_m1 }}</td><td class="num">{{ r.v_tr_0 }}</td>
+          <td class="num">{{ r.v_tr_p1 }}</td><td class="num">{{ r.v_tr_p2 }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="meta" style="margin-top: var(--space-4); margin-bottom: 0;">Showing first 50 rows for {{ tank_id }}</p>
+</section>
+{% endblock %}

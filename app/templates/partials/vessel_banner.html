@@ -1,0 +1,20 @@
+{% if operation %}
+<section class="vessel-banner">
+  <div>
+    <h2 class="vessel-banner-title">{{ vessel.vessel_name if vessel and vessel.vessel_name else 'Gaschem Europe' }}</h2>
+    <div class="vessel-banner-meta">
+      {% if vessel and vessel.imo_number %}
+      <span>IMO <strong>{{ vessel.imo_number }}</strong></span>
+      {% endif %}
+      {% if vessel and vessel.flag %}
+      <span>{{ vessel.flag }}</span>
+      {% endif %}
+      <span>Operation <strong>{{ operation.name }}</strong></span>
+      <span>#{{ operation.id }}</span>
+    </div>
+  </div>
+  <span class="badge {% if operation.status == 'active' %}badge-active{% else %}badge-draft{% endif %}">
+    Status: {{ operation.status }}
+  </span>
+</section>
+{% endif %}
