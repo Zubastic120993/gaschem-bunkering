@@ -433,7 +433,7 @@ def export_excel(op_id):
     try:
         op = session.get(BunkeringOperation, op_id)
         path = export_operation_to_xlsx(session, op)
-        return send_file(path, as_attachment=True, download_name=f"bunkering_{op_id}.xlsx")
+        return send_file(path, as_attachment=True, download_name=f"bunkering_v1.8_{op_id}.xlsx")
     finally:
         session.close()
 

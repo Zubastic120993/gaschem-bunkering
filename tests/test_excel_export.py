@@ -1,0 +1,240 @@
+"""Excel export number formatting."""
+
+from datetime import time
+
+import openpyxl
+import pytest
+
+from app.db import SessionLocal, init_db
+from app.models import BunkerInfo, BunkerPlanRow, BunkeringOperation
+from app.tanks import ensure_monitoring_scaffold, sync_monitoring_slots
+from core.excel_export import export_operation_to_xlsx
+
+
+def test_export_summary_number_formats():
+    init_db()
+    session = SessionLocal()
+    try:
+        op = BunkeringOperation(name="export fmt 2", status="active")
+        session.add(op)
+        session.flush()
+        session.add(
+            BunkerInfo(
+                operation_id=op.id,
+                hfo_ordered_mt=640.0,
+                hfo_density=940.0,
+                hfo_load_temp=45.0,
+            )
+        )
+        session.add(
+            BunkerPlanRow(
+                operation_id=op.id,
+                sequence=1,
+                tank_id="FO3C",
+                grade="HFO / VLSFO",
+                included=True,
+                fill_pct=0.95,
+                obq_m3=2.0,
+            )
+        )
+        ensure_monitoring_scaffold(session, op)
+        sync_monitoring_slots(session, op)
+        session.flush()
+
+        start = next(r for r in op.readings if r.reading_no == 1)
+        val = next(v for v in start.values if v.slot_index == 0)
+        start.vlsfo_time = time(8, 0)
+        val.volume_m3 = 2.0
+        val.temp_c = 41.0
+        val.density = 940.0
+        session.flush()
+
+        reading = next(r for r in op.readings if r.reading_no == 2)
+        val2 = next(v for v in reading.values if v.slot_index == 0)
+        reading.vlsfo_time = time(10, 0)
+        val2.volume_m3 = 50.0
+        val2.temp_c = 41.0
+        val2.density = 940.0
+        session.commit()
+        session.refresh(op)
+
+        path = export_operation_to_xlsx(session, op)
+        wb = openpyxl.load_workbook(path)
+        ws = wb["Summary"]
+        data_row = next(
+            r
+            for r in range(1, ws.max_row + 1)
+            if ws.cell(r, 1).value == "FO3C"
+            and ws.cell(r - 1, 1).value == "Tank"
+        )
+        assert ws.cell(data_row, 2).number_format == "0.00"
+        assert ws.cell(data_row, 6).number_format == "0.00"
+        assert ws.cell(data_row, 7).number_format == "0.00%"
+        assert ws.cell(data_row, 2).value == round(ws.cell(data_row, 2).value, 2)
+        assert ws.cell(data_row, 6).value == round(ws.cell(data_row, 6).value, 2)
+        assert 0 < ws.cell(data_row, 7).value < 1
+        wb.close()
+    finally:
+        session.close()
+
+
+def test_export_bunker_plan_number_formats():
+    init_db()
+    session = SessionLocal()
+    try:
+        op = BunkeringOperation(name="export plan fmt", status="active")
+        session.add(op)
+        session.flush()
+        session.add(
+            BunkerInfo(
+                operation_id=op.id,
+                hfo_ordered_mt=640.0,
+                hfo_density=940.0,
+                hfo_load_temp=45.0,
+            )
+        )
+        session.add(
+            BunkerPlanRow(
+                operation_id=op.id,
+                sequence=1,
+                tank_id="FO3C",
+                grade="HFO / VLSFO",
+                included=True,
+                fill_pct=0.95,
+                obq_m3=2.0,
+            )
+        )
+        session.commit()
+        session.refresh(op)
+
+        path = export_operation_to_xlsx(session, op)
+        wb = openpyxl.load_workbook(path)
+        ws = wb["Bunker Plan"]
+        data_row = 4
+        assert ws.cell(data_row, 3).number_format == "0.00%"
+        assert ws.cell(data_row, 3).value == 0.95
+        assert ws.cell(data_row, 6).number_format == "0.00"
+        assert ws.cell(data_row, 7).number_format == "0.00"
+        if ws.cell(data_row, 6).value is not None:
+            assert ws.cell(data_row, 6).value == round(ws.cell(data_row, 6).value, 2)
+        if ws.cell(data_row, 7).value is not None:
+            assert ws.cell(data_row, 7).value == round(ws.cell(data_row, 7).value, 2)
+        wb.close()
+    finally:
+        session.close()
+
+
+def test_export_includes_sound_ullage_report_sheet():
+    init_db()
+    session = SessionLocal()
+    try:
+        op = BunkeringOperation(name="export snd sheet", status="active")
+        session.add(op)
+        session.flush()
+        session.add(
+            BunkerInfo(
+                operation_id=op.id,
+                hfo_ordered_mt=640.0,
+                hfo_density=940.0,
+                hfo_load_temp=45.0,
+            )
+        )
+        session.add(
+            BunkerPlanRow(
+                operation_id=op.id,
+                sequence=1,
+                tank_id="FO3C",
+                grade="HFO / VLSFO",
+                included=True,
+                fill_pct=0.95,
+            )
+        )
+        ensure_monitoring_scaffold(session, op)
+        sync_monitoring_slots(session, op)
+        session.flush()
+
+        start = next(r for r in op.readings if r.reading_no == 1)
+        val = next(v for v in start.values if v.slot_index == 0)
+        val.snd_cm = 100.0
+        val.temp_c = 41.0
+        val.density = 940.0
+        session.commit()
+        session.refresh(op)
+
+        path = export_operation_to_xlsx(session, op)
+        wb = openpyxl.load_workbook(path)
+        assert "Sound Ullage Report" in wb.sheetnames
+        ws = wb["Sound Ullage Report"]
+        assert ws["A1"].value == "SOUND / ULLAGE REPORT"
+        tank_row = next(
+            r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == "FO3C"
+        )
+        start_vol = ws.cell(tank_row, 4).value
+        assert start_vol == pytest.approx(56.3, rel=0.01)
+        wb.close()
+    finally:
+        session.close()
+
+
+def test_export_includes_bunker_survey_sheet():
+    init_db()
+    session = SessionLocal()
+    try:
+        op = BunkeringOperation(name="export survey", status="active")
+        session.add(op)
+        session.flush()
+        session.add(
+            BunkerInfo(
+                operation_id=op.id,
+                hfo_ordered_mt=640.0,
+                hfo_density=940.0,
+                hfo_load_temp=45.0,
+                port="Singapore",
+                surveyor="Test Surveyor",
+            )
+        )
+        session.add(
+            BunkerPlanRow(
+                operation_id=op.id,
+                sequence=1,
+                tank_id="FO3C",
+                grade="HFO / VLSFO",
+                included=True,
+                fill_pct=0.95,
+            )
+        )
+        ensure_monitoring_scaffold(session, op)
+        sync_monitoring_slots(session, op)
+        session.flush()
+
+        start = next(r for r in op.readings if r.reading_no == 1)
+        val = next(v for v in start.values if v.slot_index == 0)
+        start.vlsfo_time = time(6, 30)
+        val.snd_cm = 100.0
+        val.temp_c = 41.0
+        val.density = 940.0
+        session.commit()
+        session.refresh(op)
+
+        path = export_operation_to_xlsx(session, op)
+        wb = openpyxl.load_workbook(path)
+        assert "Bunker Survey" in wb.sheetnames
+        ws = wb["Bunker Survey"]
+        assert ws["A1"].value == "BUNKER SURVEY REPORT"
+        assert any(
+            ws.cell(r, 1).value
+            and "prior to bunkering" in str(ws.cell(r, 1).value)
+            for r in range(1, ws.max_row + 1)
+        )
+        assert any(
+            ws.cell(r, 1).value
+            and "after bunkering" in str(ws.cell(r, 1).value)
+            for r in range(1, ws.max_row + 1)
+        )
+        assert any(
+            ws.cell(r, 1).value == "Received (soundings)"
+            for r in range(1, ws.max_row + 1)
+        )
+        wb.close()
+    finally:
+        session.close()

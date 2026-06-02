@@ -37,7 +37,7 @@ Open **Data** in the navigation bar:
 ./scripts/install_desktop_shortcut.sh
 ```
 
-This adds **Start Bunkering Monitor** to your Desktop (`.app` and `.command`). Double-click to open Terminal, start the server, and open the browser.
+This adds **Start Bunkering Monitor** to your Desktop (`.app` and `.command`). Double-click to start the server, open the app in a **separate Google Chrome window**, and stop automatically when you close that window (Terminal closes too).
 
 ## Tests
 
