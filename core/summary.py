@@ -65,6 +65,95 @@ def _time_to_minutes(t: time | None) -> float | None:
     return t.hour * 60 + t.minute + t.second / 60.0
 
 
+def _elapsed_hours(t0: time | None, t1: time | None) -> float | None:
+    m0, m1 = _time_to_minutes(t0), _time_to_minutes(t1)
+    if m0 is None or m1 is None:
+        return None
+    dt = m1 - m0
+    if dt <= 0:
+        dt += 24 * 60
+    if dt <= 0:
+        return None
+    return dt / 60.0
+
+
+def _grade_times(readings: list[dict], grade: str) -> tuple[time | None, time | None]:
+    """START row time and latest grade time from monitoring readings."""
+    start_time: time | None = None
+    latest_time: time | None = None
+    for rd in readings:
+        t = rd.get("vlsfo_time") if grade == "HFO / VLSFO" else rd.get("lsmgo_time")
+        if t is None:
+            continue
+        if rd.get("reading_no") == 1 or "START" in (rd.get("label") or "").upper():
+            start_time = t
+        latest_time = t
+    return start_time, latest_time
+
+
+def _grade_bunkered_series(
+    slots: list[dict],
+    plan_by_tank: dict[str, dict],
+    readings: list[dict],
+    grade: str,
+    vol_field: str,
+) -> list[tuple[float | None, time | None]]:
+    """Total bunkered m³ for a grade at each monitoring reading."""
+    grade_slots = [
+        s for s in slots if s.get("grade") == grade and s.get("tank_id")
+    ]
+    series: list[tuple[float | None, time | None]] = []
+    for rd in readings:
+        grade_time = (
+            rd.get("vlsfo_time")
+            if grade == "HFO / VLSFO"
+            else rd.get("lsmgo_time")
+        )
+        total = 0.0
+        has_data = False
+        for slot in grade_slots:
+            tv = rd.get("tanks", {}).get(slot.get("slot_index"))
+            if not tv:
+                continue
+            vol = tv.get(vol_field)
+            if vol is None:
+                continue
+            obq = plan_by_tank.get(slot["tank_id"], {}).get("obq_m3") or 0
+            total += max(0.0, vol - obq)
+            has_data = True
+        series.append((total if has_data else None, grade_time))
+    return series
+
+
+def _grade_speeds(
+    series: list[tuple[float | None, time | None]],
+    *,
+    start_time: time | None,
+    latest_time: time | None,
+) -> tuple[float | None, float | None]:
+    """Grade total avg speed (bunkered/elapsed) and last interval speed."""
+    points = [(v, t) for v, t in series if v is not None and t is not None]
+    if not points:
+        return None, None
+
+    latest_total = points[-1][0]
+    avg_speed: float | None = None
+    elapsed = _elapsed_hours(start_time, latest_time)
+    if elapsed and elapsed > 0 and latest_total is not None:
+        avg_speed = latest_total / elapsed
+    elif latest_total == 0:
+        avg_speed = 0.0
+
+    last_speed = None
+    if len(points) >= 2:
+        (v0, t0), (v1, t1) = points[-2], points[-1]
+        dt = _elapsed_hours(t0, t1)
+        if dt and dt > 0:
+            last_speed = (v1 - v0) / dt
+
+    return avg_speed, last_speed
+
+
 def _speed_between(v1: float, v0: float, t1: time | None, t0: time | None) -> float | None:
     m1, m0 = _time_to_minutes(t1), _time_to_minutes(t0)
     if m1 is None or m0 is None:

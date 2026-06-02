@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Trends — Bunkering{% endblock %}
+{% block page_shell_class %} page-shell-wide{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Tank Filling Trends</h1>
+{% if not operation %}
+<div class="empty-state">
+  <p>No operation loaded.</p>
+  <p><a href="{{ url_for('main.operation_new') }}">Create a new operation</a> or import from Excel.</p>
+</div>
+{% else %}
+<p class="page-subtitle">
+  Bunkering progress and grade speed over monitoring time — switch between volume and sounding data; dashed line on fill charts projects to ETA.
+</p>
+
+{% if not trends or not trends.by_volume.grades %}
+<section class="card">
+  <p class="meta">No trend data yet. Order fuel on Bunker Info and enter monitoring readings on the
+    <a href="{{ url_for('main.monitoring', op_id=operation.id) }}">Monitoring</a> page.</p>
+</section>
+{% else %}
+<div class="trends-toolbar card">
+  <span class="trends-toolbar-label">Source</span>
+  <div class="trends-mode-toggle" role="group" aria-label="Chart data source">
+    <button type="button" class="btn btn-sm trends-source-btn active" data-source="by_volume">By volume</button>
+    <button type="button" class="btn btn-sm trends-source-btn" data-source="by_soundings">By soundings</button>
+  </div>
+  <span class="trends-toolbar-label">Y axis</span>
+  <div class="trends-mode-toggle" role="group" aria-label="Chart Y axis mode">
+    <button type="button" class="btn btn-sm trends-mode-btn active" data-mode="pct">Fill % of plan</button>
+    <button type="button" class="btn btn-sm trends-mode-btn" data-mode="m3">Fill m³ bunkered</button>
+  </div>
+</div>
+
+<div class="trends-charts">
+  {% for block in trends.by_volume.grades %}
+  <section class="card trends-chart-card {% if 'HFO' in block.grade %}grade-hfo{% elif 'MGO' in block.grade %}grade-mgo{% endif %}">
+    <h2 class="card-title">{{ block.grade }}</h2>
+    <p class="meta trends-chart-subtitle">X axis: {{ block.time_label }} (time-proportional)</p>
+    <div class="trends-chart-wrap" id="trends-chart-wrap-{{ loop.index0 }}">
+      <canvas id="trends-chart-{{ loop.index0 }}" aria-label="Filling trend for {{ block.grade }}"></canvas>
+    </div>
+    <p class="meta trends-empty-msg" id="trends-empty-{{ loop.index0 }}" hidden>No readings yet for this grade.</p>
+    <ul class="trends-legend" id="trends-legend-{{ loop.index0 }}"></ul>
+    <p class="trends-legend-note" id="trends-legend-note-{{ loop.index0 }}">Solid = readings · Dashed = projected to ETA (plan fill)</p>
+  </section>
+  {% endfor %}
+</div>
+
+<h2 class="trends-section-heading">Bunkering speed</h2>
+<p class="meta trends-section-note">Grade total average and last speed (m³/h) at each reading — uses the same source toggle as fill charts.</p>
+
+<div class="trends-speed-charts">
+  {% for block in trends.by_volume.grades %}
+  <section class="card trends-chart-card trends-speed-card {% if 'HFO' in block.grade %}grade-hfo{% elif 'MGO' in block.grade %}grade-mgo{% endif %}">
+    <h2 class="card-title">{{ block.grade }} — speed</h2>
+    <p class="meta trends-chart-subtitle">X axis: {{ block.time_label }} (time-proportional)</p>
+    <div class="trends-chart-wrap" id="trends-speed-wrap-{{ loop.index0 }}">
+      <canvas id="trends-speed-chart-{{ loop.index0 }}" aria-label="Speed trend for {{ block.grade }}"></canvas>
+    </div>
+    <p class="meta trends-empty-msg" id="trends-speed-empty-{{ loop.index0 }}" hidden>No speed data for this grade yet.</p>
+    <ul class="trends-legend" id="trends-speed-legend-{{ loop.index0 }}">
+      <li><span class="trends-swatch" style="background:#1e5a8a"></span>Avg speed (TOTAL)</li>
+      <li><span class="trends-swatch" style="background:#c45c26"></span>Last speed (TOTAL)</li>
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+
+<script id="trends-data" type="application/json">{{ trends | tojson }}</script>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if trends and trends.by_volume.grades %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='trends.js') }}"></script>
+{% endif %}
+{% endblock %}

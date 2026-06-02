@@ -40,6 +40,7 @@ from app.tanks import (
 )
 from core.sounding import tank_supports_ullage
 from core.excel_export import export_operation_to_xlsx
+from core.trends import build_trends_data
 from app.bunker_fuel import (
     apply_fuel_grade_from_form,
     fuel_grade_view,
@@ -79,6 +80,31 @@ def index():
             slots=state["slots"],
             fuel_active=state["fuel_active"],
             sidebar_stats=build_sidebar_stats(session, op),
+        )
+    finally:
+        session.close()
+
+
+@bp.route("/trends")
+def trends():
+    session = SessionLocal()
+    try:
+        op = _active_operation(session)
+        if not op:
+            return render_template("trends.html", operation=None, trends=None)
+        state = build_monitoring_state(session, op)
+        trends_data = build_trends_data(
+            slots=state["slots"],
+            readings=state["readings"],
+            plan_by_tank=state["plan"],
+            fuel_active=state["fuel_active"],
+            summary=state["summary"],
+        )
+        return render_template(
+            "trends.html",
+            operation=op,
+            trends=trends_data,
+            fuel_active=state["fuel_active"],
         )
     finally:
         session.close()
