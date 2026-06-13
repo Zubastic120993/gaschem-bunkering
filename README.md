@@ -33,11 +33,38 @@ Open **Data** in the navigation bar:
 
 ### Desktop shortcut (macOS)
 
+One-time setup:
+
 ```bash
-./scripts/install_desktop_shortcut.sh
+bash scripts/create-desktop-shortcut.sh
 ```
 
-This adds **Start Bunkering Monitor** to your Desktop (`.app` and `.command`). Double-click to start the server, open the app in a **separate Google Chrome window**, and stop automatically when you close that window (Terminal closes too).
+This creates **`~/Desktop/Start Bunkering Monitor.app`**.
+
+| Concern | Behaviour |
+|--------|-----------|
+| Looks like an app | macOS `.app` bundle + browser `--app` window |
+| Open | Start Flask on **5000** (falls back to **5001** / **5050**) if needed → open standalone window |
+| Re-open | If server is already up, opens another window only |
+| Close window | Window closes; **server keeps running** in background |
+| Stop server | `lsof -ti:5001 \| xargs kill` — check log for which port was used |
+
+**Double-click flow**
+
+1. `curl` checks `http://127.0.0.1:5000` (then 5001, 5050 if busy)
+2. If up → `scripts/open-app-window.sh` (Chrome/Edge/Chromium/Brave/Firefox fallback)
+3. If down → `nohup python run.py` in background, poll until ready, then open window
+
+**Logs:** `~/Library/Logs/Bunkering Monitor.log`  
+**PID file:** `~/Library/Application Support/Bunkering Monitor/server.pid`
+
+**Dev alternative** (open browser when Flask starts):
+
+```bash
+BROWSER=./scripts/flask-open.sh flask --app run.py run
+```
+
+Legacy script names `install_desktop_shortcut.sh` and `start_app.sh` still work.
 
 ## Tests
 
@@ -49,5 +76,8 @@ pytest tests/ -v
 
 - `app/` — Flask routes, models, templates
 - `core/` — Calculation engine (sounding, VCF, bunker plan, monitoring, summary)
+- `scripts/create-desktop-shortcut.sh` — macOS `.app` on Desktop
+- `scripts/launch-desktop-app.sh` — idempotent server + window open
+- `scripts/open-app-window.sh` — browser `--app` window
 - `scripts/import_workbook.py` — Seed database from Excel
 - `data/bunkering.db` — SQLite database (created on first run)

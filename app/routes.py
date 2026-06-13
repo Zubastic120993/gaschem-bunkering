@@ -7,11 +7,12 @@ from werkzeug.utils import secure_filename
 
 from app.db import SessionLocal
 from app.operations import (
-    apply_operation_name_from_bunker_info,
     backup_filename,
     database_path,
     operation_list_item,
     replace_database,
+    ensure_bunker_info,
+    ensure_single_active_operation,
     set_active_operation,
 )
 from app.models import (
@@ -22,27 +23,30 @@ from app.models import (
     VesselDefault,
 )
 from app.services import (
-    active_monitoring_slots,
+    apply_bunker_info_form,
+    apply_bunker_plan_form,
+    apply_monitoring_form,
     build_monitoring_state,
     build_sidebar_stats,
     compute_operation_plan,
-    effective_monitoring_density,
-    recalc_reading,
-    slot_time_filled,
+    monitoring_state_json,
+    plan_rows_json,
 )
-from core.monitoring import is_start_reading
+from app.desktop_session import (
+    enabled as desktop_enabled,
+    is_alive as desktop_is_alive,
+    record_heartbeat,
+    record_stop,
+)
 from app.tanks import (
     ensure_monitoring_scaffold,
     get_bunkerable_tanks,
     sync_monitoring_slots,
     sync_plan_rows,
-    sync_start_volumes_from_plan_obq,
 )
-from core.sounding import tank_supports_ullage
 from core.excel_export import export_operation_to_xlsx
 from core.trends import build_trends_data
 from app.bunker_fuel import (
-    apply_fuel_grade_from_form,
     fuel_grade_view,
     fuel_grades_active,
     fuel_metrics_from_form,
@@ -51,6 +55,27 @@ from app.bunker_fuel import (
 )
 
 bp = Blueprint("main", __name__)
+
+
+@bp.route("/api/desktop-heartbeat", methods=["POST"])
+def desktop_heartbeat():
+    if not desktop_enabled():
+        return "", 404
+    record_heartbeat()
+    return "", 204
+
+
+@bp.route("/api/desktop-alive")
+def desktop_alive():
+    return jsonify({"alive": desktop_is_alive()})
+
+
+@bp.route("/api/desktop-stop", methods=["POST"])
+def desktop_stop():
+    if not desktop_enabled():
+        return "", 404
+    record_stop()
+    return "", 204
 
 
 def _active_operation(session):
@@ -72,6 +97,7 @@ def index():
         op = _active_operation(session)
         if not op:
             return render_template("index.html", operation=None, summary=None)
+        ensure_bunker_info(session, op)
         state = build_monitoring_state(session, op)
         return render_template(
             "summary.html",
@@ -92,6 +118,7 @@ def trends():
         op = _active_operation(session)
         if not op:
             return render_template("trends.html", operation=None, trends=None)
+        ensure_bunker_info(session, op)
         state = build_monitoring_state(session, op)
         trends_data = build_trends_data(
             slots=state["slots"],
@@ -114,6 +141,7 @@ def trends():
 def operations_list():
     session = SessionLocal()
     try:
+        ensure_single_active_operation(session)
         ops = session.query(BunkeringOperation).order_by(BunkeringOperation.id.desc()).all()
         for op in ops:
             op._list_item = operation_list_item(op)
@@ -244,21 +272,7 @@ def bunker_info(op_id):
         vessel = session.query(VesselDefault).first()
 
         if request.method == "POST":
-            info.supplier = request.form.get("supplier", "")
-            info.bunker_barge = request.form.get("bunker_barge", "")
-            info.barge_imo = request.form.get("barge_imo", "")
-            info.port = request.form.get("port", "")
-            info.berth = request.form.get("berth", "")
-            info.bdn_number = request.form.get("bdn_number", "")
-            ds = request.form.get("date_start")
-            info.date_start = date.fromisoformat(ds) if ds else None
-            apply_fuel_grade_from_form(info, "hfo", request.form)
-            apply_fuel_grade_from_form(info, "mgo", request.form)
-            apply_operation_name_from_bunker_info(op, info)
-            session.commit()
-            ensure_monitoring_scaffold(session, op)
-            sync_plan_rows(session, op)
-            sync_monitoring_slots(session, op)
+            apply_bunker_info_form(session, op, request.form)
             session.commit()
             flash("Bunker info saved", "ok")
             return redirect(url_for("main.bunker_info", op_id=op_id))
@@ -296,16 +310,7 @@ def bunker_plan(op_id):
         session.commit()
 
         if request.method == "POST":
-            for row in op.plan_rows:
-                prefix = f"row_{row.sequence}_"
-                row.included = request.form.get(prefix + "included") == "1"
-                fp = request.form.get(prefix + "fill_pct")
-                row.fill_pct = float(fp) if fp else None
-                obq = request.form.get(prefix + "obq_m3")
-                row.obq_m3 = float(obq) if obq else None
-            session.commit()
-            sync_monitoring_slots(session, op)
-            sync_start_volumes_from_plan_obq(session, op)
+            apply_bunker_plan_form(session, op, request.form)
             session.commit()
             flash("Bunker plan saved", "ok")
             return redirect(url_for("main.bunker_plan", op_id=op_id))
@@ -342,66 +347,7 @@ def monitoring(op_id):
         session.commit()
 
         if request.method == "POST":
-            fuel_active = fuel_grades_active(op.bunker_info)
-            slots = active_monitoring_slots(op)
-            slot_by_index = {s.slot_index: s for s in slots}
-            prev_mode_by_slot: dict[int, str] = {
-                s.slot_index: "Sounding" for s in slots
-            }
-            prev_temp_by_slot: dict[int, float | None] = {
-                s.slot_index: None for s in slots
-            }
-            for reading in sorted(op.readings, key=lambda r: r.reading_no):
-                rid = reading.id
-                reading.trim = _parse_float(request.form.get(f"trim_{rid}"))
-                reading.remarks = request.form.get(f"remarks_{rid}", "")
-                reading.vlsfo_time = _parse_time(request.form.get(f"vlsfo_{rid}"))
-                reading.lsmgo_time = _parse_time(request.form.get(f"lsmgo_{rid}"))
-                for val in reading.values:
-                    prefix = f"v_{val.id}_"
-                    val.snd_cm = _parse_float(request.form.get(prefix + "snd"))
-                    slot = slot_by_index.get(val.slot_index)
-                    if slot and slot_time_filled(reading, slot, fuel_active):
-                        if not tank_supports_ullage(slot.tank_id):
-                            val.mode = "Sounding"
-                        else:
-                            raw = (request.form.get(prefix + "mode") or "").strip()
-                            if raw in ("Sounding", "Ullage"):
-                                val.mode = raw
-                            else:
-                                val.mode = prev_mode_by_slot.get(
-                                    val.slot_index, "Sounding"
-                                )
-                        prev_mode_by_slot[val.slot_index] = val.mode
-                    else:
-                        val.mode = ""
-                    if slot and slot_time_filled(reading, slot, fuel_active):
-                        parsed_temp = _parse_float(request.form.get(prefix + "temp"))
-                        if parsed_temp is not None:
-                            val.temp_c = parsed_temp
-                        else:
-                            val.temp_c = prev_temp_by_slot.get(val.slot_index)
-                        if val.temp_c is not None:
-                            prev_temp_by_slot[val.slot_index] = val.temp_c
-                    else:
-                        val.temp_c = None
-                    if slot and slot_time_filled(reading, slot, fuel_active):
-                        if is_start_reading(reading.reading_no, reading.label):
-                            val.density = _parse_float(
-                                request.form.get(prefix + "density")
-                            )
-                        else:
-                            eff_den, _ = effective_monitoring_density(
-                                reading,
-                                slot,
-                                fuel_active,
-                                op.bunker_info,
-                                None,
-                            )
-                            val.density = eff_den
-                    else:
-                        val.density = None
-                    val.volume_m3 = _parse_float(request.form.get(prefix + "volume"))
+            apply_monitoring_form(session, op, request.form)
             session.commit()
             flash("Monitoring log saved", "ok")
             return redirect(url_for("main.monitoring", op_id=op_id))
@@ -423,6 +369,74 @@ def monitoring(op_id):
             computed=state,
             val_by_reading=val_by_reading,
         )
+    finally:
+        session.close()
+
+
+@bp.route("/operation/<int:op_id>/info/save", methods=["POST"])
+def bunker_info_save(op_id):
+    session = SessionLocal()
+    try:
+        op = session.get(BunkeringOperation, op_id)
+        if not op:
+            return jsonify({"error": "not found"}), 404
+        apply_bunker_info_form(session, op, request.form)
+        session.commit()
+        return jsonify({"ok": True})
+    finally:
+        session.close()
+
+
+@bp.route("/operation/<int:op_id>/plan/save", methods=["POST"])
+def bunker_plan_save(op_id):
+    session = SessionLocal()
+    try:
+        op = session.get(BunkeringOperation, op_id)
+        if not op:
+            return jsonify({"error": "not found"}), 404
+        sync_plan_rows(session, op)
+        apply_bunker_plan_form(session, op, request.form)
+        session.commit()
+        plan = compute_operation_plan(session, op)
+        return jsonify({"ok": True, "rows": plan_rows_json(plan)})
+    finally:
+        session.close()
+
+
+@bp.route("/operation/<int:op_id>/monitoring/calc", methods=["POST"])
+def monitoring_calc(op_id):
+    """Live recalc from current form values (does not persist)."""
+    session = SessionLocal()
+    try:
+        op = session.get(BunkeringOperation, op_id)
+        if not op:
+            return jsonify({"error": "not found"}), 404
+        sync_plan_rows(session, op)
+        ensure_monitoring_scaffold(session, op)
+        sync_monitoring_slots(session, op)
+        apply_monitoring_form(session, op, request.form)
+        state = build_monitoring_state(session, op)
+        payload = monitoring_state_json(state, op)
+        session.rollback()
+        return jsonify(payload)
+    finally:
+        session.close()
+
+
+@bp.route("/operation/<int:op_id>/monitoring/save", methods=["POST"])
+def monitoring_save(op_id):
+    """Autosave monitoring form without full page reload."""
+    session = SessionLocal()
+    try:
+        op = session.get(BunkeringOperation, op_id)
+        if not op:
+            return jsonify({"error": "not found"}), 404
+        sync_plan_rows(session, op)
+        ensure_monitoring_scaffold(session, op)
+        sync_monitoring_slots(session, op)
+        apply_monitoring_form(session, op, request.form)
+        session.commit()
+        return jsonify({"ok": True})
     finally:
         session.close()
 
@@ -601,19 +615,3 @@ def operation_new():
         return redirect(url_for("main.bunker_info", op_id=op.id))
     finally:
         session.close()
-
-
-def _parse_float(v):
-    if v is None or v == "":
-        return None
-    return float(v)
-
-
-def _parse_time(v):
-    if not v or not str(v).strip():
-        return None
-    parts = str(v).strip().split(":")
-    try:
-        return time(int(parts[0]), int(parts[1]) if len(parts) > 1 else 0)
-    except (ValueError, IndexError):
-        return None

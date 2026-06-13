@@ -49,6 +49,9 @@ function initFuelVolumePreview() {
       const title = card.querySelector('.card-title')?.textContent?.trim() || '';
       const isHfo = title.includes('VLSFO') || title.includes('HFO');
       const isMgo = title.includes('LSMGO') || title.includes('MGO');
+      const gradeOn = isHfo ? data.hfo_active : isMgo ? data.mgo_active : false;
+      card.style.display = gradeOn ? '' : 'none';
+      if (!gradeOn) return;
       card.querySelectorAll('.stat-item').forEach((item) => {
         const label = item.querySelector('label')?.textContent?.trim();
         const el = item.querySelector('.stat-value');
@@ -127,6 +130,8 @@ function initMonitoringMode() {
   if (!table) return;
 
   const rows = [...table.querySelectorAll('tbody tr.mon-reading-row')];
+  const hfoLoadTemp = table.dataset.hfoLoadTemp || '';
+  const mgoLoadTemp = table.dataset.mgoLoadTemp || '';
 
   const slotTimeFilled = (tr, select) => {
     const grade = select.closest('[data-grade]')?.dataset.grade || '';
@@ -201,7 +206,22 @@ function initMonitoringMode() {
       }
       if (inp && !inp.value.trim()) {
         const above = tempFromRowAbove(rowIndex, slotIndex);
-        if (above) inp.value = above;
+        if (above) {
+          inp.value = above;
+        } else if (tr.dataset.isStart === '1') {
+          const fallback = grade.includes('HFO') ? hfoLoadTemp : grade.includes('MGO') || grade.includes('MDO') ? mgoLoadTemp : '';
+          if (fallback) inp.value = fallback;
+        }
+      }
+    });
+  };
+
+  window.syncAllMonitoringRows = () => {
+    rows.forEach((tr, rowIndex) => {
+      syncRowModes(tr, rowIndex);
+      syncRowTemps(tr, rowIndex);
+      if (typeof window.syncRowDensity === 'function') {
+        window.syncRowDensity(tr);
       }
     });
   };
@@ -220,6 +240,71 @@ function initMonitoringMode() {
     syncRowTemps(tr, rowIndex);
     syncRowDensity(tr);
   });
+}
+
+/** Live Vol Snd / Mass recalc while editing monitoring rows. */
+function initMonitoringLiveCalc() {
+  const form = document.querySelector('.monitoring-form');
+  const table = document.querySelector('.monitoring-table');
+  if (!form || !table) return;
+
+  const opId = table.dataset.opId;
+  if (!opId) return;
+
+  const debounce = (fn, ms) => {
+    let t;
+    return (...args) => {
+      clearTimeout(t);
+      t = setTimeout(() => fn(...args), ms);
+    };
+  };
+
+  const formatNum = (value, decimals) => (
+    value == null || value === '' ? '' : Number(value).toFixed(decimals)
+  );
+
+  const applyCalc = (data) => {
+    data.readings.forEach((rd) => {
+      const tr = table.querySelector(`tr.mon-reading-row[data-reading-id="${rd.reading_id}"]`);
+      if (!tr) return;
+      Object.entries(rd.tanks).forEach(([slotIdx, tv]) => {
+        tr.querySelectorAll(`[data-slot-index="${slotIdx}"][data-calc]`).forEach((cell) => {
+          const key = cell.dataset.calc;
+          const decimals = key === 'mass_mt' || key === 'mass_by_snd' ? 3 : 3;
+          cell.textContent = formatNum(tv[key], decimals);
+        });
+      });
+    });
+
+    const latestRow = table.querySelector('tr.total-row');
+    if (latestRow && data.latest) {
+      Object.entries(data.latest).forEach(([slotIdx, tv]) => {
+        latestRow.querySelectorAll(`[data-slot-index="${slotIdx}"][data-calc]`).forEach((cell) => {
+          const key = cell.dataset.calc;
+          cell.textContent = formatNum(tv[key], 3);
+        });
+      });
+    }
+  };
+
+  const refresh = debounce(async () => {
+    if (typeof window.syncAllMonitoringRows === 'function') {
+      window.syncAllMonitoringRows();
+    }
+    try {
+      const res = await fetch(`/operation/${opId}/monitoring/calc`, {
+        method: 'POST',
+        body: new FormData(form),
+      });
+      if (!res.ok) return;
+      applyCalc(await res.json());
+    } catch (_) {
+      /* offline / dev */
+    }
+  }, 300);
+
+  form.addEventListener('input', refresh);
+  form.addEventListener('change', refresh);
 }
 
 /** Density: START = editable; row 2+ = Bunker Info; hidden until grade time is set. */
@@ -289,4 +374,115 @@ document.addEventListener('DOMContentLoaded', () => {
   initFuelVolumePreview();
   initMonitoringDensity();
   initMonitoringMode();
+  initMonitoringLiveCalc();
+  initPageAjaxSave();
 });
+
+function dismissFlashMessages() {
+  document.querySelectorAll('.flash').forEach((el) => {
+    window.setTimeout(() => {
+      el.style.transition = 'opacity 0.35s ease';
+      el.style.opacity = '0';
+      window.setTimeout(() => el.remove(), 350);
+    }, 2500);
+  });
+}
+
+function showPageToast(message, ok = true) {
+  let toast = document.querySelector('.page-toast') || document.querySelector('.monitoring-toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.className = 'page-toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+    document.body.appendChild(toast);
+  }
+  clearTimeout(showPageToast._hideTimer);
+  toast.textContent = message;
+  toast.className = `${toast.classList.contains('monitoring-toast') ? 'monitoring-toast' : 'page-toast'} ${ok ? 'ok' : 'error'}`;
+  requestAnimationFrame(() => toast.classList.add('is-visible'));
+  showPageToast._hideTimer = window.setTimeout(() => {
+    toast.classList.remove('is-visible');
+  }, 2500);
+}
+
+function applyBunkerPlanRows(rows) {
+  if (!rows) return;
+  rows.forEach((row) => {
+    const tr = document.querySelector(`tr[data-plan-sequence="${row.sequence}"]`);
+    if (!tr) return;
+    tr.classList.remove('plan-row-excluded', 'risk-danger', 'risk-warn', 'risk-safe');
+    if (!row.included) {
+      tr.classList.add('plan-row-excluded');
+    } else {
+      const util = row.final_fill_pct || 0;
+      if (util > 1) tr.classList.add('risk-danger');
+      else if (util > 0.95) tr.classList.add('risk-warn');
+      else if (util > 0) tr.classList.add('risk-safe');
+    }
+    const setCalc = (name, value, decimals) => {
+      const cell = tr.querySelector(`[data-plan-calc="${name}"]`);
+      if (!cell) return;
+      if (value == null || !row.included) {
+        cell.textContent = '';
+        return;
+      }
+      cell.textContent = Number(value).toFixed(decimals);
+    };
+    setCalc('planned_m3', row.planned_m3, 3);
+    if (row.final_fill_pct != null && row.included) {
+      const cell = tr.querySelector('[data-plan-calc="final_fill_pct"]');
+      if (cell) cell.textContent = `${(row.final_fill_pct * 100).toFixed(1)}%`;
+    } else {
+      const cell = tr.querySelector('[data-plan-calc="final_fill_pct"]');
+      if (cell) cell.textContent = '';
+    }
+    const sndCell = tr.querySelector('[data-plan-calc="expected_snd_cm"]');
+    if (sndCell) {
+      sndCell.textContent = row.included && row.expected_snd_cm != null
+        ? String(Math.round(row.expected_snd_cm)) : '';
+    }
+    const ullCell = tr.querySelector('[data-plan-calc="expected_ull_cm"]');
+    if (ullCell) {
+      ullCell.textContent = row.included && row.expected_ull_cm != null
+        ? String(Math.round(row.expected_ull_cm)) : '';
+    }
+  });
+}
+
+function initPageAjaxSave() {
+  dismissFlashMessages();
+
+  document.querySelectorAll('form.page-ajax-form').forEach((form) => {
+    const url = form.dataset.saveUrl;
+    const msg = form.dataset.saveMessage || 'Saved';
+    const btn = form.querySelector('.page-save-btn');
+    if (!url || !btn) return;
+
+    form.addEventListener('submit', (e) => e.preventDefault());
+
+    btn.addEventListener('click', async () => {
+      const beforeSave = form.dataset.beforeSave;
+      if (beforeSave && typeof window[beforeSave] === 'function') {
+        window[beforeSave]();
+      }
+      btn.disabled = true;
+      try {
+        const res = await fetch(url, { method: 'POST', body: new FormData(form) });
+        const data = res.ok ? await res.json().catch(() => ({})) : {};
+        if (res.ok) {
+          showPageToast(msg, true);
+          if (form.dataset.saveKind === 'plan') {
+            applyBunkerPlanRows(data.rows);
+          }
+        } else {
+          showPageToast('Save failed — try again', false);
+        }
+      } catch (_) {
+        showPageToast('Save failed — try again', false);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+}

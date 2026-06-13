@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+
 from flask import Flask
 
 from app.db import init_db
@@ -7,6 +10,9 @@ def create_app():
     app = Flask(__name__)
     app.config["SECRET_KEY"] = "dev-bunkering-key"
     app.config["JSON_SORT_KEYS"] = False
+    # Desktop mode runs without debug/reloader — keep templates/static fresh.
+    app.config["TEMPLATES_AUTO_RELOAD"] = True
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 
     init_db()
 
@@ -49,11 +55,18 @@ def create_app():
                 fuel_active = fuel_grades_active(op.bunker_info)
             from core.sounding import tank_supports_ullage
 
+            static_dir = Path(__file__).resolve().parent / "static"
+            css_ver = int((static_dir / "style.css").stat().st_mtime)
+            js_ver = int((static_dir / "app.js").stat().st_mtime)
+
             return {
                 "operation": op,
                 "vessel": vessel,
                 "fuel_active": fuel_active,
                 "tank_supports_ullage": tank_supports_ullage,
+                "desktop_mode": os.environ.get("BUNKERING_DESKTOP") == "1",
+                "static_css_ver": css_ver,
+                "static_js_ver": js_ver,
             }
         finally:
             session.close()

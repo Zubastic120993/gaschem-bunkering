@@ -36,8 +36,137 @@ from app.bunker_fuel import (
     slot_matches_active,
     vol_at_load_for_grade,
 )
-from app.tanks import get_bunkerable_tanks, sync_plan_rows
+from app.operations import ensure_bunker_info, apply_operation_name_from_bunker_info
+from app.tanks import (
+    ensure_monitoring_scaffold,
+    get_bunkerable_tanks,
+    sync_monitoring_slots,
+    sync_plan_rows,
+    sync_start_volumes_from_plan_obq,
+)
+from app.form_parse import parse_float, parse_time
+from app.bunker_fuel import apply_fuel_grade_from_form
 from core.sounding import tank_supports_ullage
+
+
+def apply_monitoring_form(session, operation: BunkeringOperation, form) -> None:
+    """Apply monitoring form fields to the operation (caller commits or rolls back)."""
+    fuel_active = fuel_grades_active(operation.bunker_info)
+    slots = active_monitoring_slots(operation)
+    slot_by_index = {s.slot_index: s for s in slots}
+    prev_mode_by_slot: dict[int, str] = {s.slot_index: "Sounding" for s in slots}
+    prev_temp_by_slot: dict[int, float | None] = {s.slot_index: None for s in slots}
+    info = operation.bunker_info
+
+    for reading in sorted(operation.readings, key=lambda r: r.reading_no):
+        rid = reading.id
+        reading.trim = parse_float(form.get(f"trim_{rid}"))
+        reading.remarks = form.get(f"remarks_{rid}", "")
+        reading.vlsfo_time = parse_time(form.get(f"vlsfo_{rid}"))
+        reading.lsmgo_time = parse_time(form.get(f"lsmgo_{rid}"))
+        for val in reading.values:
+            prefix = f"v_{val.id}_"
+            val.snd_cm = parse_float(form.get(prefix + "snd"))
+            slot = slot_by_index.get(val.slot_index)
+            if slot and slot_time_filled(reading, slot, fuel_active):
+                if not tank_supports_ullage(slot.tank_id):
+                    val.mode = "Sounding"
+                else:
+                    raw = (form.get(prefix + "mode") or "").strip()
+                    if raw in ("Sounding", "Ullage"):
+                        val.mode = raw
+                    else:
+                        val.mode = prev_mode_by_slot.get(val.slot_index, "Sounding")
+                prev_mode_by_slot[val.slot_index] = val.mode
+            else:
+                val.mode = ""
+            if slot and slot_time_filled(reading, slot, fuel_active):
+                parsed_temp = parse_float(form.get(prefix + "temp"))
+                if parsed_temp is not None:
+                    val.temp_c = parsed_temp
+                else:
+                    val.temp_c = prev_temp_by_slot.get(val.slot_index)
+                if val.temp_c is not None:
+                    prev_temp_by_slot[val.slot_index] = val.temp_c
+            else:
+                val.temp_c = None
+            if slot and slot_time_filled(reading, slot, fuel_active):
+                if is_start_reading(reading.reading_no, reading.label):
+                    val.density = parse_float(form.get(prefix + "density"))
+                else:
+                    eff_den, _ = effective_monitoring_density(
+                        reading, slot, fuel_active, info, None
+                    )
+                    val.density = eff_den
+            else:
+                val.density = None
+            val.volume_m3 = parse_float(form.get(prefix + "volume"))
+
+
+def monitoring_state_json(state: dict, operation: BunkeringOperation) -> dict:
+    """JSON payload for live monitoring calc / autosave responses."""
+    readings = []
+    for i, reading in enumerate(sorted(operation.readings, key=lambda r: r.reading_no)):
+        rd = state["readings"][i]
+        tanks = {str(k): v for k, v in rd["tanks"].items()}
+        readings.append(
+            {
+                "reading_id": reading.id,
+                "reading_no": reading.reading_no,
+                "tanks": tanks,
+            }
+        )
+    latest = {str(k): v for k, v in state["latest"].items()}
+    return {"readings": readings, "latest": latest}
+
+
+def apply_bunker_info_form(session, operation: BunkeringOperation, form) -> None:
+    info = operation.bunker_info
+    info.supplier = form.get("supplier", "")
+    info.bunker_barge = form.get("bunker_barge", "")
+    info.barge_imo = form.get("barge_imo", "")
+    info.port = form.get("port", "")
+    info.berth = form.get("berth", "")
+    info.bdn_number = form.get("bdn_number", "")
+    ds = form.get("date_start")
+    if ds:
+        from datetime import date
+
+        info.date_start = date.fromisoformat(ds)
+    else:
+        info.date_start = None
+    apply_fuel_grade_from_form(info, "hfo", form)
+    apply_fuel_grade_from_form(info, "mgo", form)
+    apply_operation_name_from_bunker_info(operation, info)
+    ensure_monitoring_scaffold(session, operation)
+    sync_plan_rows(session, operation)
+    sync_monitoring_slots(session, operation)
+
+
+def apply_bunker_plan_form(session, operation: BunkeringOperation, form) -> None:
+    for row in operation.plan_rows:
+        prefix = f"row_{row.sequence}_"
+        row.included = form.get(prefix + "included") == "1"
+        fp = form.get(prefix + "fill_pct")
+        row.fill_pct = float(fp) if fp else None
+        obq = form.get(prefix + "obq_m3")
+        row.obq_m3 = float(obq) if obq else None
+    sync_monitoring_slots(session, operation)
+    sync_start_volumes_from_plan_obq(session, operation)
+
+
+def plan_rows_json(plan) -> list[dict]:
+    return [
+        {
+            "sequence": r.sequence,
+            "included": r.included,
+            "planned_m3": r.planned_m3,
+            "final_fill_pct": r.final_fill_pct,
+            "expected_snd_cm": r.expected_snd_cm,
+            "expected_ull_cm": r.expected_ull_cm,
+        }
+        for r in plan
+    ]
 
 
 def get_capacities(session):
@@ -63,6 +192,7 @@ def active_monitoring_slots(operation: BunkeringOperation) -> list[TankMonitorin
 
 
 def compute_operation_plan(session, operation: BunkeringOperation):
+    ensure_bunker_info(session, operation)
     sync_plan_rows(session, operation)
     info = operation.bunker_info
     caps = get_capacities(session)
@@ -201,6 +331,7 @@ def recalc_reading(
     fuel_active: FuelGradesActive | None = None,
     slots: list[TankMonitoringSlot] | None = None,
     temps_effective: dict[int, float | None] | None = None,
+    modes_effective: dict[int, str] | None = None,
 ):
     info = operation.bunker_info
     plan = plan_by_tank(session, operation)
@@ -223,12 +354,23 @@ def recalc_reading(
             continue
         table = get_sounding_table(session, slot.tank_id) if slot.tank_id else []
         time_filled = slot_time_filled(reading, slot, fuel_active)
-        mode = val.mode if time_filled else ""
+        if time_filled and modes_effective is not None:
+            mode = modes_effective.get(val.id, "")
+        elif time_filled:
+            stored = (val.mode or "").strip()
+            mode = stored if stored in ("Sounding", "Ullage") else "Sounding"
+        else:
+            mode = ""
         eff_temp = None
         if time_filled and temps_effective is not None:
             eff_temp = temps_effective.get(val.id)
         elif time_filled:
             eff_temp = val.temp_c
+        default_temp = None
+        if "HFO" in slot.grade:
+            default_temp = info.hfo_load_temp
+        elif "MGO" in slot.grade or "MDO" in slot.grade:
+            default_temp = info.mgo_load_temp
         eff_den, density_show = effective_monitoring_density(
             reading, slot, fuel_active, info, val.density
         )
@@ -243,7 +385,7 @@ def recalc_reading(
             default_density=None,
             max_planned_fill=max_fill.get(slot.slot_index),
             prior_temp=None,
-            default_temp=None,
+            default_temp=default_temp,
         )
         comp.density = eff_den if density_show else None
         comp.density_show = density_show
@@ -255,6 +397,7 @@ def recalc_reading(
 
 
 def build_monitoring_state(session, operation: BunkeringOperation):
+    ensure_bunker_info(session, operation)
     info = operation.bunker_info
     plan = plan_by_tank(session, operation)
     slots = active_monitoring_slots(operation)
@@ -262,6 +405,9 @@ def build_monitoring_state(session, operation: BunkeringOperation):
 
     fuel_active = fuel_grades_active(info)
     temps_effective = effective_monitoring_temps(
+        list(operation.readings), slots, fuel_active
+    )
+    modes_effective = effective_monitoring_modes(
         list(operation.readings), slots, fuel_active
     )
     start_baselines: dict[int, TankStartBaseline] = {}
@@ -274,6 +420,7 @@ def build_monitoring_state(session, operation: BunkeringOperation):
             fuel_active=fuel_active,
             slots=slots,
             temps_effective=temps_effective,
+            modes_effective=modes_effective,
         )
         tanks = {}
         for idx, comp in computed.items():
@@ -404,6 +551,7 @@ def build_monitoring_state(session, operation: BunkeringOperation):
 
 def build_sidebar_stats(session, operation: BunkeringOperation) -> dict:
     """Metrics for the live summary sidebar — one block per active fuel grade."""
+    ensure_bunker_info(session, operation)
     info = operation.bunker_info
     active = fuel_grades_active(info)
     plan = compute_operation_plan(session, operation)

@@ -6,7 +6,12 @@
 
 <div class="layout-split">
   <div class="layout-split-main">
-    <form method="post" id="bunker-info-form" data-operation-id="{{ operation.id }}">
+    <form method="post"
+          id="bunker-info-form"
+          class="page-ajax-form"
+          data-operation-id="{{ operation.id }}"
+          data-save-url="{{ url_for('main.bunker_info_save', op_id=operation.id) }}"
+          data-save-message="Bunker info saved">
       <section class="card">
         <h2 class="card-title">Supply Details</h2>
         <div class="form-grid">
@@ -77,9 +82,10 @@
         </div>
       </section>
 
-      <button type="submit" class="btn">Save Bunker Info</button>
+      <button type="button" class="btn page-save-btn">Save Bunker Info</button>
     </form>
   </div>
   {% include "partials/summary_sidebar.html" %}
 </div>
+<div class="page-toast" role="status" aria-live="polite"></div>
 {% endblock %}

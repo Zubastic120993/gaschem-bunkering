@@ -30,9 +30,11 @@ def vcf_54b(density_15: float, temp_c: float) -> float:
     return round(vcf, 6)
 
 
-def vol_at_load_mt(ordered_mt: float, density_15: float, load_temp_c: float) -> float:
+def vol_at_load_mt(
+    ordered_mt: float, density_15: float, load_temp_c: float | None
+) -> float:
     """Fuel Grades F28: ordered MT -> m³ at load temperature."""
-    if not ordered_mt or not density_15:
+    if not ordered_mt or not density_15 or load_temp_c is None:
         return 0.0
     vcf = vcf_54b(density_15, load_temp_c)
     return ordered_mt * 1000.0 / (vcf * density_15)

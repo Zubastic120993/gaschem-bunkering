@@ -34,6 +34,34 @@ def database_path() -> Path:
     return DATA_DIR / "bunkering.db"
 
 
+def ensure_bunker_info(session: Session, op: BunkeringOperation) -> BunkerInfo:
+    """Guarantee a BunkerInfo row exists (legacy ops may be missing one)."""
+    if op.bunker_info is not None:
+        return op.bunker_info
+    info = BunkerInfo(operation_id=op.id)
+    session.add(info)
+    session.commit()
+    session.refresh(op)
+    return op.bunker_info
+
+
+def ensure_single_active_operation(session: Session) -> BunkeringOperation | None:
+    """Keep at most one operation marked active (fixes legacy/import duplicates)."""
+    actives = (
+        session.query(BunkeringOperation)
+        .filter_by(status="active")
+        .order_by(BunkeringOperation.id.desc())
+        .all()
+    )
+    if len(actives) <= 1:
+        return actives[0] if actives else None
+    keeper = actives[0]
+    for op in actives[1:]:
+        op.status = "archived"
+    session.commit()
+    return keeper
+
+
 def set_active_operation(session: Session, op_id: int) -> BunkeringOperation | None:
     op = session.get(BunkeringOperation, op_id)
     if not op:

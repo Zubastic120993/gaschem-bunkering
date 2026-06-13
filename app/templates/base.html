@@ -7,10 +7,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ static_css_ver }}">
   {% block extra_css %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
   <header class="topbar">
     <div class="brand">Bunkering Monitor</div>
     <nav>
@@ -51,7 +51,17 @@
       {% block content %}{% endblock %}
     </div>
   </main>
-  <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v={{ static_js_ver }}"></script>
+  {% if desktop_mode %}
+  <script>
+    (function () {
+      const heartbeatUrl = '{{ url_for("main.desktop_heartbeat") }}';
+      const ping = () => fetch(heartbeatUrl, { method: 'POST', keepalive: true });
+      ping();
+      setInterval(ping, 1500);
+    })();
+  </script>
+  {% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

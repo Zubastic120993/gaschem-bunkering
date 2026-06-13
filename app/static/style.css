@@ -545,25 +545,9 @@ tr.risk-safe {
   border-top: 2px solid var(--table-header);
 }
 
-/* Full-width pages (monitoring table) */
+/* Full-width pages (monitoring table) — layout lives in monitoring.html inline CSS */
 .page-shell-wide {
   max-width: none;
-}
-
-.monitoring-card {
-  padding: var(--space-4);
-}
-
-.monitoring-scroll {
-  width: 100%;
-  max-height: calc(100vh - 10.5rem);
-  overflow: auto;
-  position: relative;
-}
-
-.monitoring-table {
-  min-width: 100%;
-  width: max-content;
 }
 
 .monitoring-table th,
@@ -960,6 +944,73 @@ tr.risk-safe {
 }
 
 .flash.error {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-left-color: var(--danger);
+}
+
+/* Page topbar + save toast (Monitoring, Bunker Info, Bunker Plan) */
+.page-topbar,
+.monitoring-topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.page-topbar-text,
+.monitoring-topbar-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-topbar .page-subtitle,
+.monitoring-subtitle {
+  margin-bottom: 0 !important;
+}
+
+.page-topbar-actions,
+.monitoring-topbar-actions {
+  flex-shrink: 0;
+}
+
+.page-toast,
+.monitoring-toast {
+  position: fixed;
+  top: 3.5rem;
+  right: 1.5rem;
+  z-index: 200;
+  padding: 0.5rem 0.85rem;
+  border-radius: var(--radius);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(26, 47, 74, 0.15);
+}
+
+.page-toast.is-visible,
+.monitoring-toast.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.page-toast.ok,
+.monitoring-toast.ok {
+  background: var(--safe-bg);
+  color: var(--safe);
+  border-left-color: var(--safe);
+}
+
+.page-toast.error,
+.monitoring-toast.error {
   background: var(--danger-bg);
   color: var(--danger);
   border-left-color: var(--danger);
