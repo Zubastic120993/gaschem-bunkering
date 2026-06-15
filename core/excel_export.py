@@ -1,4 +1,4 @@
-"""Export operation data to Excel workbook (v1.8)."""
+"""Export operation data to Excel workbook (v1.9)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,10 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from app.services import build_monitoring_state, compute_operation_plan
 from core.sound_report import build_sound_ullage_report
 
-EXPORT_VERSION = "v1.8"
+_EXPORT_VERSION = "v1.9"
+EXPORT_VERSION = _EXPORT_VERSION
+_LEFT_GUTTER_WIDTH = 3.0
+_LEFT_GUTTER_COLS = 1
 _REPORT_COLS = 9
 _SOUND_DATA_COLS = 8
 _SUMMARY_COLS = 11
@@ -228,6 +231,45 @@ def _set_report_col_widths(ws, widths: dict[str, float] | None = None) -> None:
     default = {"A": 18, "B": 18, "C": 14, "D": 12, "E": 12, "F": 12, "G": 12, "H": 12, "I": 12}
     for col, w in (widths or default).items():
         ws.column_dimensions[col].width = w
+
+
+def _prepend_left_gutter(ws) -> None:
+    """Insert a narrow empty column A on every sheet for print margin."""
+    ws.insert_cols(1)
+    ws.column_dimensions["A"].width = _LEFT_GUTTER_WIDTH
+    _shift_merged_columns_right(ws)
+
+
+def _shift_merged_columns_right(ws, cols: int = _LEFT_GUTTER_COLS) -> None:
+    """openpyxl insert_cols does not shift merged ranges — fix after gutter insert."""
+    merged = list(ws.merged_cells.ranges)
+    specs = []
+    for mr in merged:
+        val = ws.cell(mr.min_row, mr.min_col).value
+        if val is None:
+            val = ws.cell(mr.min_row, mr.min_col + cols).value
+        specs.append(
+            (mr.min_row, mr.max_row, mr.min_col + cols, mr.max_col + cols, val)
+        )
+    for mr in merged:
+        ws.unmerge_cells(str(mr))
+    for min_row, max_row, min_col, max_col, val in specs:
+        ws.merge_cells(
+            start_row=min_row,
+            start_column=min_col,
+            end_row=max_row,
+            end_column=max_col,
+        )
+        if val is not None:
+            ws.cell(min_row, min_col, val)
+
+
+def _data_col(col: int) -> int:
+    return col + _LEFT_GUTTER_COLS
+
+
+def _cell_ref(col: int, row: int) -> str:
+    return f"{get_column_letter(_data_col(col))}{row}"
 
 
 def _fmt_display_date(info) -> str:
@@ -1914,6 +1956,8 @@ def _apply_print_layout(
     footer_center: str | None = None,
     fit_one_page: bool = False,
 ) -> None:
+    _prepend_left_gutter(ws)
+    last_col += _LEFT_GUTTER_COLS
     ws.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
     ws.print_options.gridLines = False
     left = header_left or vessel_name or ""
@@ -1949,8 +1993,8 @@ def _add_bunker_info_validation(ws, hfo_row: int, mgo_row: int) -> None:
     dv.errorTitle = "Invalid density"
     dv.errorStyle = "stop"
     ws.add_data_validation(dv)
-    dv.add(f"B{hfo_row}")
-    dv.add(f"B{mgo_row}")
+    dv.add(_cell_ref(2, hfo_row))
+    dv.add(_cell_ref(2, mgo_row))
 
 
 def _add_bunker_plan_validation(ws, first_data_row: int, last_data_row: int) -> None:
@@ -1966,7 +2010,7 @@ def _add_bunker_plan_validation(ws, first_data_row: int, last_data_row: int) -> 
     dv_obq.errorTitle = "Invalid OBQ"
     dv_obq.errorStyle = "stop"
     ws.add_data_validation(dv_obq)
-    dv_obq.add(f"E{first_data_row}:E{last_data_row}")
+    dv_obq.add(f"{get_column_letter(_data_col(5))}{first_data_row}:{get_column_letter(_data_col(5))}{last_data_row}")
 
     dv_fill = DataValidation(
         type="decimal",
@@ -1979,7 +2023,7 @@ def _add_bunker_plan_validation(ws, first_data_row: int, last_data_row: int) -> 
     dv_fill.errorTitle = "Invalid Fill%"
     dv_fill.errorStyle = "stop"
     ws.add_data_validation(dv_fill)
-    dv_fill.add(f"C{first_data_row}:C{last_data_row}")
+    dv_fill.add(f"{get_column_letter(_data_col(3))}{first_data_row}:{get_column_letter(_data_col(3))}{last_data_row}")
 
 
 def _write_changelog_sheet(ws) -> None:
@@ -2005,6 +2049,12 @@ def _write_changelog_sheet(ws) -> None:
     entries = [
         (
             EXPORT_VERSION,
+            today,
+            "",
+            "Narrow left gutter column on every sheet for print margin (v1.9)",
+        ),
+        (
+            "v1.8",
             today,
             "",
             "Minor: Bunker Info title border fix, TOTAL label capitalisation in Bunker Survey (v1.8)",
@@ -2056,6 +2106,7 @@ def _write_changelog_sheet(ws) -> None:
 
     last_row = 2 + len(entries)
     _apply_outer_border(ws, last_row, 4, first_row=1)
+    _prepend_left_gutter(ws)
 
 
 def export_operation_to_xlsx(session, operation) -> Path:
@@ -2101,7 +2152,6 @@ def export_operation_to_xlsx(session, operation) -> Path:
 
     ws2 = wb.create_sheet("Bunker Info")
     info_last_row, hfo_row, mgo_row = _write_bunker_info_sheet(ws2, info, vessel, report_rows)
-    _add_bunker_info_validation(ws2, hfo_row, mgo_row)
     _apply_print_layout(
         ws2,
         vessel_name=vessel_name,
@@ -2112,10 +2162,10 @@ def export_operation_to_xlsx(session, operation) -> Path:
         landscape=False,
         fit_one_page=True,
     )
+    _add_bunker_info_validation(ws2, hfo_row, mgo_row)
 
     ws3 = wb.create_sheet("Bunker Plan")
     plan_last_row, plan_data_last = _write_bunker_plan_sheet(ws3, plan, info, vessel)
-    _add_bunker_plan_validation(ws3, 4, plan_data_last)
     _apply_print_layout(
         ws3,
         vessel_name=vessel_name,
@@ -2125,6 +2175,7 @@ def export_operation_to_xlsx(session, operation) -> Path:
         last_col=11,
         landscape=True,
     )
+    _add_bunker_plan_validation(ws3, 4, plan_data_last)
 
     ws4 = wb.create_sheet("Sound Ullage Report")
     sound_last_row = _write_sound_ullage_sheet(

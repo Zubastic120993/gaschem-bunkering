@@ -41,7 +41,23 @@
           </div>
           <div class="field">
             <label for="date_start">Date Start</label>
-            <input id="date_start" type="date" name="date_start" value="{{ info.date_start }}" class="input">
+            <input id="date_start" type="date" name="date_start" value="{{ info.date_start or '' }}" class="input">
+          </div>
+          <div class="field">
+            <label for="time_start">Time Start</label>
+            <input id="time_start" type="time" name="time_start"
+                   value="{{ info.pumping_started.strftime('%H:%M') if info.pumping_started else '' }}"
+                   class="input">
+          </div>
+          <div class="field">
+            <label for="date_finish">Date Finish</label>
+            <input id="date_finish" type="date" name="date_finish" value="{{ info.date_finish or '' }}" class="input">
+          </div>
+          <div class="field">
+            <label for="time_finish">Time Finish</label>
+            <input id="time_finish" type="time" name="time_finish"
+                   value="{{ info.pumping_completed.strftime('%H:%M') if info.pumping_completed else '' }}"
+                   class="input">
           </div>
         </div>
       </section>

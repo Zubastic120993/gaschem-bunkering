@@ -8,7 +8,9 @@ import pytest
 from app.db import SessionLocal, init_db
 from app.models import BunkerInfo, BunkerPlanRow, BunkeringOperation
 from app.tanks import ensure_monitoring_scaffold, sync_monitoring_slots
-from core.excel_export import export_operation_to_xlsx
+from core.excel_export import _LEFT_GUTTER_WIDTH, export_operation_to_xlsx
+
+_DATA_COL = 2  # column B — content starts after narrow gutter in A
 
 
 def test_export_summary_number_formats():
@@ -61,18 +63,23 @@ def test_export_summary_number_formats():
         path = export_operation_to_xlsx(session, op)
         wb = openpyxl.load_workbook(path)
         ws = wb["Summary"]
+        assert ws.column_dimensions["A"].width == _LEFT_GUTTER_WIDTH
         data_row = next(
             r
             for r in range(1, ws.max_row + 1)
-            if ws.cell(r, 1).value == "FO3C"
-            and ws.cell(r - 1, 1).value == "Tank"
+            if ws.cell(r, _DATA_COL).value == "FO3C"
+            and ws.cell(r - 1, _DATA_COL).value == "Tank"
         )
-        assert ws.cell(data_row, 2).number_format == "0.00"
-        assert ws.cell(data_row, 6).number_format == "0.00"
-        assert ws.cell(data_row, 7).number_format == "0.00%"
-        assert ws.cell(data_row, 2).value == round(ws.cell(data_row, 2).value, 2)
-        assert ws.cell(data_row, 6).value == round(ws.cell(data_row, 6).value, 2)
-        assert 0 < ws.cell(data_row, 7).value < 1
+        assert ws.cell(data_row, _DATA_COL + 1).number_format == "0.00"
+        assert ws.cell(data_row, _DATA_COL + 5).number_format == "0.00"
+        assert ws.cell(data_row, _DATA_COL + 6).number_format == "0.00%"
+        assert ws.cell(data_row, _DATA_COL + 1).value == round(
+            ws.cell(data_row, _DATA_COL + 1).value, 2
+        )
+        assert ws.cell(data_row, _DATA_COL + 5).value == round(
+            ws.cell(data_row, _DATA_COL + 5).value, 2
+        )
+        assert 0 < ws.cell(data_row, _DATA_COL + 6).value < 1
         wb.close()
     finally:
         session.close()
@@ -110,15 +117,20 @@ def test_export_bunker_plan_number_formats():
         path = export_operation_to_xlsx(session, op)
         wb = openpyxl.load_workbook(path)
         ws = wb["Bunker Plan"]
+        assert ws.column_dimensions["A"].width == _LEFT_GUTTER_WIDTH
         data_row = 4
-        assert ws.cell(data_row, 3).number_format == "0.00%"
-        assert ws.cell(data_row, 3).value == 0.95
-        assert ws.cell(data_row, 6).number_format == "0.00"
-        assert ws.cell(data_row, 7).number_format == "0.00"
-        if ws.cell(data_row, 6).value is not None:
-            assert ws.cell(data_row, 6).value == round(ws.cell(data_row, 6).value, 2)
-        if ws.cell(data_row, 7).value is not None:
-            assert ws.cell(data_row, 7).value == round(ws.cell(data_row, 7).value, 2)
+        assert ws.cell(data_row, _DATA_COL + 2).number_format == "0.00%"
+        assert ws.cell(data_row, _DATA_COL + 2).value == 0.95
+        assert ws.cell(data_row, _DATA_COL + 5).number_format == "0.00"
+        assert ws.cell(data_row, _DATA_COL + 6).number_format == "0.00"
+        if ws.cell(data_row, _DATA_COL + 5).value is not None:
+            assert ws.cell(data_row, _DATA_COL + 5).value == round(
+                ws.cell(data_row, _DATA_COL + 5).value, 2
+            )
+        if ws.cell(data_row, _DATA_COL + 6).value is not None:
+            assert ws.cell(data_row, _DATA_COL + 6).value == round(
+                ws.cell(data_row, _DATA_COL + 6).value, 2
+            )
         wb.close()
     finally:
         session.close()
@@ -165,11 +177,14 @@ def test_export_includes_sound_ullage_report_sheet():
         wb = openpyxl.load_workbook(path)
         assert "Sound Ullage Report" in wb.sheetnames
         ws = wb["Sound Ullage Report"]
-        assert ws["A1"].value == "SOUND / ULLAGE REPORT"
+        assert ws.column_dimensions["A"].width == _LEFT_GUTTER_WIDTH
+        assert ws.cell(1, _DATA_COL).value == "SOUND / ULLAGE REPORT"
         tank_row = next(
-            r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == "FO3C"
+            r
+            for r in range(1, ws.max_row + 1)
+            if ws.cell(r, _DATA_COL).value == "FO3C"
         )
-        start_vol = ws.cell(tank_row, 4).value
+        start_vol = ws.cell(tank_row, _DATA_COL + 3).value
         assert start_vol == pytest.approx(56.3, rel=0.01)
         wb.close()
     finally:
@@ -220,19 +235,20 @@ def test_export_includes_bunker_survey_sheet():
         wb = openpyxl.load_workbook(path)
         assert "Bunker Survey" in wb.sheetnames
         ws = wb["Bunker Survey"]
-        assert ws["A1"].value == "BUNKER SURVEY REPORT"
+        assert ws.column_dimensions["A"].width == _LEFT_GUTTER_WIDTH
+        assert ws.cell(1, _DATA_COL).value == "BUNKER SURVEY REPORT"
         assert any(
-            ws.cell(r, 1).value
-            and "prior to bunkering" in str(ws.cell(r, 1).value)
+            ws.cell(r, _DATA_COL).value
+            and "prior to bunkering" in str(ws.cell(r, _DATA_COL).value)
             for r in range(1, ws.max_row + 1)
         )
         assert any(
-            ws.cell(r, 1).value
-            and "after bunkering" in str(ws.cell(r, 1).value)
+            ws.cell(r, _DATA_COL).value
+            and "after bunkering" in str(ws.cell(r, _DATA_COL).value)
             for r in range(1, ws.max_row + 1)
         )
         assert any(
-            ws.cell(r, 1).value == "Received (soundings)"
+            ws.cell(r, _DATA_COL).value == "Received (soundings)"
             for r in range(1, ws.max_row + 1)
         )
         wb.close()

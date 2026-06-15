@@ -47,6 +47,19 @@ def _migrate_schema():
 
     _migrate_bunker_info_nullable_fuel(insp)
     _migrate_plan_row_included(insp)
+    _migrate_bunker_info_date_finish(insp)
+
+
+def _migrate_bunker_info_date_finish(insp) -> None:
+    from sqlalchemy import text
+
+    if "bunker_info" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("bunker_info")}
+    if "date_finish" in cols:
+        return
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE bunker_info ADD COLUMN date_finish DATE"))
 
 
 def _migrate_plan_row_included(insp) -> None:

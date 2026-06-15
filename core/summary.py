@@ -77,6 +77,21 @@ def _elapsed_hours(t0: time | None, t1: time | None) -> float | None:
     return dt / 60.0
 
 
+def _format_time_hhmm(t: time) -> str:
+    return f"{t.hour:02d}:{t.minute:02d}"
+
+
+def _finish_time_hhmm(base: time, hours_ahead: float) -> str:
+    """Clock time when bunkering finishes, from latest reading + remaining hours."""
+    base_min = _time_to_minutes(base)
+    if base_min is None:
+        return _format_time_hhmm(base)
+    finish_min = (base_min + hours_ahead * 60) % (24 * 60)
+    h = int(finish_min // 60)
+    m = int(finish_min % 60)
+    return f"{h:02d}:{m:02d}"
+
+
 def _grade_times(readings: list[dict], grade: str) -> tuple[time | None, time | None]:
     """START row time and latest grade time from monitoring readings."""
     start_time: time | None = None
@@ -240,12 +255,15 @@ def _tank_summary_rows(
 
         avg_speed = sum(speeds) / len(speeds) if speeds else None
         last_speed = speeds[-1] if speeds else None
+        latest_time = prev[1] if prev else None
 
         eta = None
-        if plan_m3 and bunkered_vol is not None and last_speed and last_speed > 0:
+        if plan_m3 and bunkered_vol is not None and latest_time is not None:
             remaining = max(0.0, plan_m3 - bunkered_vol)
-            hours = remaining / last_speed
-            eta = f"{hours:.1f} h"
+            if remaining == 0:
+                eta = _format_time_hhmm(latest_time)
+            elif last_speed and last_speed > 0:
+                eta = _finish_time_hhmm(latest_time, remaining / last_speed)
 
         rows.append(
             TankSummaryRow(

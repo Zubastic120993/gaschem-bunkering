@@ -45,7 +45,14 @@ PORT="$(_pick_port)" || {
 
 URL="http://127.0.0.1:${PORT}"
 VERSION_FILE="${SUPPORT_DIR}/code.version"
-CURRENT_VER="$(stat -f %m "${PROJECT_DIR}/app/__init__.py" 2>/dev/null || echo 0)"
+_code_version() {
+  find "${PROJECT_DIR}/app" "${PROJECT_DIR}/core" -name '*.py' -print0 2>/dev/null \
+    | xargs -0 stat -f %m 2>/dev/null \
+    | sort -n \
+    | tail -1
+}
+CURRENT_VER="$(_code_version)"
+[[ -z "${CURRENT_VER}" ]] && CURRENT_VER=0
 SAVED_VER=""
 [[ -f "${VERSION_FILE}" ]] && SAVED_VER="$(cat "${VERSION_FILE}")"
 

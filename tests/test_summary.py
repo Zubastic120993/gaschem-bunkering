@@ -65,3 +65,31 @@ def test_summary_dashboard_has_three_views():
     assert dash.by_grade[0].bunkered_by_vol_mt == 9.0
     assert dash.by_volume[0].totals is not None
     assert dash.by_volume[0].totals.plan_bunker_m3 == 100.0
+
+
+def test_summary_eta_shows_finish_time():
+    slots = [
+        {"tank_id": "FO3C", "grade": "HFO / VLSFO", "slot_index": 0},
+    ]
+    plan = {"FO3C": {"planned_m3": 100.0, "obq_m3": 2.0}}
+    readings = [
+        {
+            "reading_no": 1,
+            "label": "START",
+            "vlsfo_time": time(8, 0),
+            "lsmgo_time": None,
+            "tanks": {0: {"volume_m3": 2.0, "vol_by_snd": 2.0}},
+        },
+        {
+            "reading_no": 2,
+            "label": "10:00",
+            "vlsfo_time": time(10, 0),
+            "lsmgo_time": None,
+            "tanks": {0: {"volume_m3": 50.0, "vol_by_snd": 48.0}},
+        },
+    ]
+    row = compute_summary_dashboard(
+        slots, plan, readings, hfo_active=True, mgo_active=False
+    ).by_volume[0].rows[0]
+    # 48 m³ bunkered at 10:00; last speed 24 m³/h → 52 m³ left → finish ~12:10
+    assert row.eta == "12:10"

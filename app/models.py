@@ -99,6 +99,7 @@ class BunkerInfo(Base):
     berth: Mapped[str] = mapped_column(String(120), default="")
     bdn_number: Mapped[str] = mapped_column(String(80), default="")
     date_start: Mapped[date | None] = mapped_column(Date, nullable=True)
+    date_finish: Mapped[date | None] = mapped_column(Date, nullable=True)
     hoses_connected: Mapped[time | None] = mapped_column(Time, nullable=True)
     pumping_started: Mapped[time | None] = mapped_column(Time, nullable=True)
     pumping_completed: Mapped[time | None] = mapped_column(Time, nullable=True)

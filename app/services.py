@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from app.bunker_fuel import FuelGradesActive, fuel_grades_active
+from app.bunker_fuel import FuelGradesActive, apply_fuel_grade_from_form, fuel_grades_active
+from app.form_parse import parse_time
 from app.models import (
     BunkerInfo,
     BunkerPlanRow,
@@ -44,8 +45,7 @@ from app.tanks import (
     sync_plan_rows,
     sync_start_volumes_from_plan_obq,
 )
-from app.form_parse import parse_float, parse_time
-from app.bunker_fuel import apply_fuel_grade_from_form
+from app.form_parse import parse_float
 from core.sounding import tank_supports_ullage
 
 
@@ -121,6 +121,8 @@ def monitoring_state_json(state: dict, operation: BunkeringOperation) -> dict:
 
 
 def apply_bunker_info_form(session, operation: BunkeringOperation, form) -> None:
+    from datetime import date
+
     info = operation.bunker_info
     info.supplier = form.get("supplier", "")
     info.bunker_barge = form.get("bunker_barge", "")
@@ -130,11 +132,16 @@ def apply_bunker_info_form(session, operation: BunkeringOperation, form) -> None
     info.bdn_number = form.get("bdn_number", "")
     ds = form.get("date_start")
     if ds:
-        from datetime import date
-
         info.date_start = date.fromisoformat(ds)
     else:
         info.date_start = None
+    df = form.get("date_finish")
+    if df:
+        info.date_finish = date.fromisoformat(df)
+    else:
+        info.date_finish = None
+    info.pumping_started = parse_time(form.get("time_start"))
+    info.pumping_completed = parse_time(form.get("time_finish"))
     apply_fuel_grade_from_form(info, "hfo", form)
     apply_fuel_grade_from_form(info, "mgo", form)
     apply_operation_name_from_bunker_info(operation, info)

@@ -44,7 +44,7 @@ from app.tanks import (
     sync_monitoring_slots,
     sync_plan_rows,
 )
-from core.excel_export import export_operation_to_xlsx
+from core.excel_export import EXPORT_VERSION, export_operation_to_xlsx
 from core.trends import build_trends_data
 from app.bunker_fuel import (
     fuel_grade_view,
@@ -447,7 +447,11 @@ def export_excel(op_id):
     try:
         op = session.get(BunkeringOperation, op_id)
         path = export_operation_to_xlsx(session, op)
-        return send_file(path, as_attachment=True, download_name=f"bunkering_v1.8_{op_id}.xlsx")
+        return send_file(
+            path,
+            as_attachment=True,
+            download_name=f"bunkering_{EXPORT_VERSION}_{op_id}.xlsx",
+        )
     finally:
         session.close()
 
