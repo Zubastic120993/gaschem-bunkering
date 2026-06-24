@@ -6,9 +6,13 @@ Flask web application replicating the **Bunkering_Monitoring_Final_macr.xlsm** w
 
 - Vessel defaults and tank capacity master data
 - Sounding table calibration with trim interpolation
-- Bunker info, auto-calculated bunker plan, hourly tank monitoring
-- Summary dashboard with bunkering speeds and ETA
-- Excel export
+- Bunker info (supply details, fuel grades, bunkering start/finish date & time)
+- Auto-calculated bunker plan and hourly tank monitoring with live recalc
+- Summary dashboard with bunkering speeds and ETA (expected finish time)
+- Trends — tank fill and grade speed charts over monitoring time
+- Excel export (workbook **v1.9**: Summary, Bunker Info, Plan, Sound/Ullage, Bunker Survey, Changelog)
+- Saved operations, database backup/restore
+- macOS desktop launcher (standalone browser window)
 
 ## Setup
 
@@ -47,6 +51,7 @@ This creates **`~/Desktop/Start Bunkering Monitor.app`**.
 | Open | Start Flask on **5000** (falls back to **5001** / **5050**) if needed → open standalone window |
 | Re-open | If server is already up, opens another window only |
 | Close window | Window closes; **server keeps running** in background |
+| Code updates | Re-launch restarts the server when `app/` or `core/` Python files change |
 | Stop server | `lsof -ti:5001 \| xargs kill` — check log for which port was used |
 
 **Double-click flow**
@@ -66,6 +71,10 @@ BROWSER=./scripts/flask-open.sh flask --app run.py run
 
 Legacy script names `install_desktop_shortcut.sh` and `start_app.sh` still work.
 
+### Excel export
+
+From the active operation, use **Export** in the nav bar. Downloads `bunkering_v1.9_<id>.xlsx` with styled report sheets and a narrow left margin column on each page for printing.
+
 ## Tests
 
 ```bash
@@ -75,7 +84,7 @@ pytest tests/ -v
 ## Project layout
 
 - `app/` — Flask routes, models, templates
-- `core/` — Calculation engine (sounding, VCF, bunker plan, monitoring, summary)
+- `core/` — Calculation engine (sounding, VCF, bunker plan, monitoring, summary, trends, Excel export)
 - `scripts/create-desktop-shortcut.sh` — macOS `.app` on Desktop
 - `scripts/launch-desktop-app.sh` — idempotent server + window open
 - `scripts/open-app-window.sh` — browser `--app` window
