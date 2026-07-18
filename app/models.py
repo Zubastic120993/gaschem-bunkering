@@ -142,7 +142,7 @@ class TankMonitoringSlot(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     operation_id: Mapped[int] = mapped_column(ForeignKey("bunkering_operations.id"))
-    slot_index: Mapped[int] = mapped_column(Integer)  # 0..4
+    slot_index: Mapped[int] = mapped_column(Integer)  # 0..n-1 (n = bunkerable tanks)
     tank_id: Mapped[str] = mapped_column(String(20), default="")
     grade: Mapped[str] = mapped_column(String(40), default="")
 

@@ -14,14 +14,13 @@ from app.models import (
     TankReadingValue,
 )
 from core.bunker_plan import tank_grade
-
-# Default bunkering tanks for Gaschem Europe (5 monitoring columns)
-DEFAULT_BUNKERABLE_TANK_IDS = ("FO3C", "FO1P", "FO1S", "GO2C", "GOV1")
-MONITORING_SLOT_COUNT = 5
-MONITORING_READING_COUNT = 24
-
-from core.sounding import tank_supports_ullage  # noqa: F401 — re-export for templates
 from core.monitoring import is_start_reading
+from core.sounding import tank_supports_ullage  # noqa: F401 — re-export for templates
+
+# Preferred display/seed order for Gaschem Europe (not a hard slot limit).
+PREFERRED_BUNKER_ORDER = ("FO3C", "FO1P", "FO1S", "GO2C", "GOV1")
+DEFAULT_BUNKERABLE_TANK_IDS = PREFERRED_BUNKER_ORDER  # seed / migration alias
+MONITORING_READING_COUNT = 24
 
 
 def _start_reading(operation: BunkeringOperation) -> TankReading | None:
@@ -29,6 +28,7 @@ def _start_reading(operation: BunkeringOperation) -> TankReading | None:
         if is_start_reading(reading.reading_no, reading.label):
             return reading
     return None
+
 
 def _included_plan_tank_ids(operation: BunkeringOperation) -> set[str]:
     return {r.tank_id for r in operation.plan_rows if r.tank_id and r.included}
@@ -40,29 +40,46 @@ def grade_label_for_tank(cap: TankCapacity) -> str:
     return tank_grade(cap.tank_id) or "HFO / VLSFO"
 
 
-def get_bunkerable_tanks(session: Session, info=None) -> list[TankCapacity]:
-    """Tanks marked for bunkering, optionally filtered by ordered fuel grades."""
-    tanks = session.query(TankCapacity).filter_by(can_bunker=True).all()
-    order = {tid: i for i, tid in enumerate(DEFAULT_BUNKERABLE_TANK_IDS)}
-    tanks = sorted(
+def sort_bunkerable_tanks(tanks: list[TankCapacity]) -> list[TankCapacity]:
+    order = {tid: i for i, tid in enumerate(PREFERRED_BUNKER_ORDER)}
+    return sorted(
         tanks,
         key=lambda t: (
-            order.get(t.tank_id, 999),
+            order.get(t.tank_id, 1000),
             0 if t.grade_group == "VLSFO" else 1,
             t.tank_id,
         ),
     )
+
+
+def get_bunkerable_tanks(session: Session, info=None) -> list[TankCapacity]:
+    """Tanks marked for bunkering, optionally filtered by ordered fuel grades."""
+    tanks = session.query(TankCapacity).filter_by(can_bunker=True).all()
+    tanks = sort_bunkerable_tanks(tanks)
     if info is None:
         return tanks
     active = fuel_grades_active(info)
     return [t for t in tanks if tank_capacity_matches_active(t, active)]
 
 
+def monitoring_slot_count(session: Session, operation: BunkeringOperation) -> int:
+    """Slot columns follow all can_bunker tanks (fuel filter applies later when assigning)."""
+    bunkerable = get_bunkerable_tanks(session, None)
+    existing = len(operation.tank_slots)
+    return max(len(bunkerable), existing, 0)
+
+
+def monitoring_reading_count(operation: BunkeringOperation) -> int:
+    """Default reading rows, grown if the operation already has more."""
+    existing = max((r.reading_no for r in operation.readings), default=0)
+    return max(MONITORING_READING_COUNT, existing)
+
+
 def ensure_default_bunker_flags(session: Session) -> None:
-    """Mark default bunkering tanks when none are configured."""
+    """Mark preferred bunkering tanks when none are configured."""
     if session.query(TankCapacity).filter_by(can_bunker=True).count():
         return
-    for tid in DEFAULT_BUNKERABLE_TANK_IDS:
+    for tid in PREFERRED_BUNKER_ORDER:
         cap = session.query(TankCapacity).filter_by(tank_id=tid).first()
         if cap:
             cap.can_bunker = True
@@ -108,13 +125,17 @@ def sync_plan_rows(session: Session, operation: BunkeringOperation) -> list[Bunk
         rows_out.append(row)
 
     session.flush()
+    session.expire(operation, ["plan_rows"])
     return rows_out
 
 
 def ensure_monitoring_scaffold(session: Session, operation: BunkeringOperation) -> None:
-    """Create monitoring slots and reading rows if missing (e.g. after incomplete operation create)."""
+    """Create monitoring slots and reading rows to match bunkerable tanks."""
+    session.flush()
+    ensure_default_bunker_flags(session)
+    slot_count = monitoring_slot_count(session, operation)
     existing_slots = {s.slot_index: s for s in operation.tank_slots}
-    for idx in range(MONITORING_SLOT_COUNT):
+    for idx in range(slot_count):
         if idx not in existing_slots:
             session.add(
                 TankMonitoringSlot(
@@ -126,8 +147,9 @@ def ensure_monitoring_scaffold(session: Session, operation: BunkeringOperation) 
             )
     session.flush()
 
+    reading_count = monitoring_reading_count(operation)
     by_no = {r.reading_no: r for r in operation.readings}
-    for n in range(1, MONITORING_READING_COUNT + 1):
+    for n in range(1, reading_count + 1):
         label = "#1  START" if n == 1 else str(n)
         reading = by_no.get(n)
         if reading is None:
@@ -139,7 +161,7 @@ def ensure_monitoring_scaffold(session: Session, operation: BunkeringOperation) 
             session.add(reading)
             session.flush()
         have_vals = {v.slot_index for v in reading.values}
-        for idx in range(MONITORING_SLOT_COUNT):
+        for idx in range(slot_count):
             if idx not in have_vals:
                 session.add(
                     TankReadingValue(
@@ -167,6 +189,22 @@ def sync_monitoring_slots(session: Session, operation: BunkeringOperation) -> No
         else:
             slot.tank_id = ""
             slot.grade = ""
+    session.flush()
+    session.expire(operation, ["tank_slots"])
+
+
+def sync_active_operation_tanks(session: Session) -> BunkeringOperation | None:
+    """After tank-capacity edits, realign the active operation's plan/monitoring."""
+    from app.operations import resolve_nav_operation
+
+    op = resolve_nav_operation(session)
+    if not op:
+        return None
+    sync_plan_rows(session, op)
+    ensure_monitoring_scaffold(session, op)
+    sync_monitoring_slots(session, op)
+    session.flush()
+    return op
 
 
 def sync_start_volumes_from_plan_obq(

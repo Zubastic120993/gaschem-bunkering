@@ -66,6 +66,8 @@ def test_ensure_monitoring_scaffold():
     init_db()
     session = SessionLocal()
     try:
+        from app.tanks import get_bunkerable_tanks
+
         op = BunkeringOperation(name="Scaffold test", status="draft")
         session.add(op)
         session.flush()
@@ -76,8 +78,10 @@ def test_ensure_monitoring_scaffold():
         session.commit()
         session.refresh(op)
 
-        assert len(op.tank_slots) == 5
+        n = len(get_bunkerable_tanks(session))
+        assert n >= 1
+        assert len(op.tank_slots) == n
         assert len(op.readings) == 24
-        assert all(len(r.values) == 5 for r in op.readings)
+        assert all(len(r.values) == n for r in op.readings)
     finally:
         session.close()

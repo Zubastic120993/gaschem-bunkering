@@ -46,6 +46,7 @@ from app.tanks import (
     get_bunkerable_tanks,
     sync_monitoring_slots,
     sync_plan_rows,
+    sync_active_operation_tanks,
 )
 from core.excel_export import EXPORT_VERSION, export_operation_to_xlsx
 from core.trends import build_trends_data
@@ -467,16 +468,17 @@ def settings_tanks():
             )
             return redirect(url_for("main.settings_tanks"))
         bunker_count = sum(1 for t in tanks if t.can_bunker)
-        session.commit()
         if bunker_count == 0:
+            session.commit()
             flash("Select at least one tank for bunkering.", "error")
-        elif bunker_count > 5:
+        else:
+            sync_active_operation_tanks(session)
+            session.commit()
             flash(
-                f"Saved. {bunker_count} tanks selected; monitoring uses the first 5 in plan order.",
+                f"Saved. {bunker_count} tank(s) selected for bunkering "
+                "(plan and monitoring columns follow this list).",
                 "ok",
             )
-        else:
-            flash("Tank capacities saved", "ok")
         return redirect(url_for("main.settings_tanks"))
     return render_template("tank_capacities.html", tanks=tanks)
 
@@ -484,7 +486,11 @@ def settings_tanks():
 @bp.route("/settings/sounding")
 def settings_sounding():
     session = get_session()
-    tank_id = request.args.get("tank", "FO3C")
+    tanks = [
+        t.tank_id
+        for t in session.query(TankCapacity).order_by(TankCapacity.tank_id).all()
+    ]
+    tank_id = request.args.get("tank") or (tanks[0] if tanks else "FO3C")
     rows = (
         session.query(SoundingTableRow)
         .filter_by(tank_id=tank_id)
@@ -492,7 +498,6 @@ def settings_sounding():
         .limit(50)
         .all()
     )
-    tanks = ["FO3C", "FO1P", "FO1S", "GO2C", "GOV1"]
     return render_template(
         "sounding.html", rows=rows, tank_id=tank_id, tanks=tanks
     )
