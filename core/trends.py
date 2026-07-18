@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import time
 
-from app.bunker_fuel import FuelGradesActive
+from core.fuel import FuelGradesActive
 from core.summary import _grade_bunkered_series, _grade_speeds, _grade_times
 
 SPEED_AVG_COLOR = "#1e5a8a"

@@ -7,7 +7,7 @@ import pytest
 from app.db import SessionLocal, init_db
 from app.models import BunkerInfo, BunkerPlanRow, BunkeringOperation
 from app.tanks import ensure_monitoring_scaffold, sync_monitoring_slots
-from core.sound_report import build_sound_ullage_report
+from app.sound_report import build_sound_ullage_report
 
 
 def test_sound_ullage_report_start_and_end_from_soundings():

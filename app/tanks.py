@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.bunker_fuel import fuel_grades_active, tank_capacity_matches_active
+from core.fuel import fuel_grades_active, tank_capacity_matches_active
 from app.models import (
     BunkerPlanRow,
     BunkeringOperation,

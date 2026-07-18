@@ -86,8 +86,8 @@ pytest tests/ -v
 
 ## Project layout
 
-- `app/` — Flask routes, models, templates, Excel export orchestration (`app/export.py`)
-- `core/` — Calculation engine + pure Excel workbook builders (no ORM session wiring)
+- `app/` — Flask routes, models, templates, Excel/sound-report orchestration
+- `core/` — Pure calculation engine (no `app` imports)
 - `scripts/create-desktop-shortcut.sh` — macOS `.app` on Desktop
 - `scripts/launch-desktop-app.sh` — idempotent server + window open
 - `scripts/open-app-window.sh` — browser `--app` window

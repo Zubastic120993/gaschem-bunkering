@@ -1,19 +1,42 @@
-"""Bunker Info fuel grade parsing and derived metrics."""
+"""Bunker Info fuel grade parsing and derived metrics (app forms + core fuel flags)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
+from core.fuel import (
+    FuelGradesActive,
+    fuel_grades_active,
+    grade_is_ordered,
+    is_hfo_grade,
+    is_mgo_grade,
+    slot_matches_active,
+    tank_capacity_matches_active,
+)
 from core.vcf import vcf_54b, vol_at_load_mt
 
 HFO_GRADE_LABEL = "HFO / VLSFO"
 MGO_GRADE_LABEL = "MGO / MDO"
 
-
-@dataclass
-class FuelGradesActive:
-    hfo: bool
-    mgo: bool
+__all__ = [
+    "FuelGradesActive",
+    "FuelGradeView",
+    "HFO_GRADE_LABEL",
+    "MGO_GRADE_LABEL",
+    "apply_fuel_grade_from_form",
+    "fuel_grade_view",
+    "fuel_grades_active",
+    "fuel_metrics",
+    "fuel_metrics_from_form",
+    "grade_is_ordered",
+    "is_hfo_grade",
+    "is_mgo_grade",
+    "parse_optional_float",
+    "parse_ordered_mt",
+    "slot_matches_active",
+    "tank_capacity_matches_active",
+    "vol_at_load_for_grade",
+]
 
 
 @dataclass
@@ -55,10 +78,6 @@ class FuelGradeView:
 
 def _fmt(value: float, decimals: int) -> str:
     return f"{value:.{decimals}f}".rstrip("0").rstrip(".") or "0"
-
-
-def grade_is_ordered(ordered_mt: float | None) -> bool:
-    return ordered_mt is not None and ordered_mt > 0
 
 
 def parse_ordered_mt(raw) -> float:
@@ -106,41 +125,6 @@ def apply_fuel_grade_from_form(info, prefix: str, form) -> None:
     else:
         setattr(info, f"{prefix}_density", parse_optional_float(form.get(f"{prefix}_density")))
         setattr(info, f"{prefix}_load_temp", parse_optional_float(form.get(f"{prefix}_load_temp")))
-
-
-def fuel_grades_active(info) -> FuelGradesActive:
-    return FuelGradesActive(
-        hfo=grade_is_ordered(getattr(info, "hfo_ordered_mt", 0)),
-        mgo=grade_is_ordered(getattr(info, "mgo_ordered_mt", 0)),
-    )
-
-
-def is_hfo_grade(grade: str) -> bool:
-    if not grade:
-        return False
-    g = grade.upper()
-    return "HFO" in g or "VLSFO" in g
-
-
-def is_mgo_grade(grade: str) -> bool:
-    if not grade:
-        return False
-    g = grade.upper()
-    return "MGO" in g or "MDO" in g or "LSMGO" in g
-
-
-def tank_capacity_matches_active(cap, active: FuelGradesActive) -> bool:
-    if cap.grade_group == "LSMGO":
-        return active.mgo
-    return active.hfo
-
-
-def slot_matches_active(grade: str, active: FuelGradesActive) -> bool:
-    if is_mgo_grade(grade):
-        return active.mgo
-    if is_hfo_grade(grade):
-        return active.hfo
-    return False
 
 
 def vol_at_load_for_grade(info, prefix: str, active: FuelGradesActive) -> float:

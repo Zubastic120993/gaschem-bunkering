@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.models import BunkeringOperation, VesselDefault
 from app.services import build_monitoring_state, compute_operation_plan
 from core.excel_export import EXPORT_VERSION, build_operation_workbook
-from core.sound_report import build_sound_ullage_report
+from app.sound_report import build_sound_ullage_report
 
 __all__ = ["EXPORT_VERSION", "export_operation_to_xlsx"]
 

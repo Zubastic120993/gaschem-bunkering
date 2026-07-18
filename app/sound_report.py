@@ -1,4 +1,4 @@
-"""Sound / ullage bunkering report (figures from calibration only)."""
+"""Sound / ullage bunkering report (ORM-backed; figures from calibration only)."""
 
 from __future__ import annotations
 

@@ -2,7 +2,7 @@
 
 from datetime import time
 
-from app.bunker_fuel import FuelGradesActive
+from core.fuel import FuelGradesActive
 from core.trends import _apply_timeline_x, _eta_timeline_x, build_trends_data
 
 

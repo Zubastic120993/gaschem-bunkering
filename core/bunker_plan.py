@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from core.sounding import SoundingRow, sounding_from_volume, rows_from_db, tank_supports_ullage
+from core.sounding import SoundingRow, sounding_from_volume, tank_supports_ullage
 from core.vcf import vol_at_load_mt
 
 
@@ -205,21 +205,3 @@ def build_capacities_dict(db_caps) -> dict[str, dict]:
         }
         for c in db_caps
     }
-
-
-def load_sounding_tables(session, tank_ids: list[str]) -> dict[str, list[SoundingRow]]:
-    from app.models import SoundingTableRow
-
-    out = {}
-    for tid in tank_ids:
-        if not tid:
-            continue
-        db_rows = (
-            session.query(SoundingTableRow)
-            .filter_by(tank_id=tid)
-            .order_by(SoundingTableRow.snd_cm)
-            .all()
-        )
-        if db_rows:
-            out[tid] = rows_from_db(db_rows)
-    return out

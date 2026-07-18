@@ -18,7 +18,6 @@ from core.bunker_plan import (
     PlanRowInput,
     build_capacities_dict,
     compute_plan_rows,
-    load_sounding_tables,
 )
 from core.monitoring import (
     TankStartBaseline,
@@ -239,6 +238,17 @@ def get_sounding_table(session, tank_id: str):
         .all()
     )
     return rows_from_db(db_rows) if db_rows else []
+
+
+def load_sounding_tables(session, tank_ids: list[str]) -> dict:
+    out = {}
+    for tid in tank_ids:
+        if not tid:
+            continue
+        table = get_sounding_table(session, tid)
+        if table:
+            out[tid] = table
+    return out
 
 
 def effective_monitoring_density(
