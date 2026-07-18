@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 data/*.db
+data/backups/
 data/.secret_key
 .DS_Store
 *.xlsm~

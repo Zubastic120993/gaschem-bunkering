@@ -121,6 +121,23 @@ def backup_filename() -> str:
     return f"bunkering_backup_{stamp}.db"
 
 
+def safety_backup_dir() -> Path:
+    path = DATA_DIR / "backups"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def make_pre_restore_backup(live_path: Path | None = None) -> Path | None:
+    """Copy the live DB aside before restore. Returns backup path, or None if no live file."""
+    dest = live_path or database_path()
+    if not dest.is_file() or dest.stat().st_size == 0:
+        return None
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    safety = safety_backup_dir() / f"bunkering_pre_restore_{stamp}.db"
+    safety.write_bytes(dest.read_bytes())
+    return safety
+
+
 def validate_sqlite_backup(path: Path) -> None:
     """Raise ValueError if path is not a usable bunkering SQLite database."""
     if not path.is_file():
@@ -156,9 +173,11 @@ def validate_sqlite_backup(path: Path) -> None:
         conn.close()
 
 
-def replace_database(upload_path: Path) -> None:
-    """Replace live DB file after validation (caller should restart app after)."""
+def replace_database(upload_path: Path) -> Path | None:
+    """Replace live DB after validation. Returns path of pre-restore safety copy (if any)."""
     validate_sqlite_backup(upload_path)
+    safety = make_pre_restore_backup()
     engine.dispose()
     dest = database_path()
     dest.write_bytes(upload_path.read_bytes())
+    return safety

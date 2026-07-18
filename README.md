@@ -33,7 +33,7 @@ Open **Data** in the navigation bar:
 
 - **Saved operations** — list all bunkering jobs; **Open**, **Set active**, rename, or delete
 - **Download backup** — copy `bunkering.db` to your Mac
-- **Restore from backup** — replace the database from a `.db` file (validated SQLite + integrity check; restart the app after)
+- **Restore from backup** — replace the database from a `.db` file (validated SQLite + integrity check; confirms first; saves a safety copy under `data/backups/`; Quit/restart the app after)
 
 Optional: set `BUNKERING_SECRET_KEY` (or `FLASK_SECRET_KEY`) in the environment. If unset, a key is created once under `~/Library/Application Support/Bunkering Monitor/secret_key` on macOS.
 

@@ -76,14 +76,41 @@
   </p>
   <div class="data-actions">
     <a href="{{ url_for('main.data_backup') }}" class="btn">Download backup (.db)</a>
-    <form method="post" action="{{ url_for('main.data_restore') }}" enctype="multipart/form-data" class="restore-form">
+    <form method="post" action="{{ url_for('main.data_restore') }}" enctype="multipart/form-data" class="restore-form" id="restore-db-form">
       <label class="btn btn-secondary">
         Restore from backup
-        <input type="file" name="database" accept=".db,.sqlite,.sqlite3" required hidden
-               onchange="if(this.files.length) this.form.submit()">
+        <input type="file" name="database" accept=".db,.sqlite,.sqlite3" required hidden id="restore-db-input">
       </label>
     </form>
   </div>
-  <p class="meta warn-text">After restore, stop the app (Ctrl+C in Terminal) and start it again so the new database loads.</p>
+  <p class="meta warn-text">
+    Restore replaces the live database. A safety copy of the current file is saved under
+    <code class="code-path">data/backups/</code> first.
+    {% if desktop_mode %}
+    After restore, use <strong>Quit</strong> and reopen the app so the new database loads.
+    {% else %}
+    After restore, stop the server and start it again so the new database loads.
+    {% endif %}
+  </p>
+  <script>
+    (function () {
+      const input = document.getElementById('restore-db-input');
+      const form = document.getElementById('restore-db-form');
+      if (!input || !form) return;
+      input.addEventListener('change', () => {
+        if (!input.files || !input.files.length) return;
+        const ok = window.confirm(
+          'Replace the current database with this backup?\n\n' +
+          'A safety copy of the current database will be saved under data/backups/ first.\n' +
+          'After restore you must Quit and reopen the app (or restart the server).'
+        );
+        if (!ok) {
+          input.value = '';
+          return;
+        }
+        form.submit();
+      });
+    })();
+  </script>
 </section>
 {% endblock %}

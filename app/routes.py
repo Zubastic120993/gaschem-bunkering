@@ -223,11 +223,20 @@ def data_restore():
     tmp = Path(tempfile.mkdtemp()) / "restore.db"
     try:
         upload.save(tmp)
-        replace_database(tmp)
-        flash(
-            "Database restored. Quit and reopen the app (or restart the server) to load the backup.",
-            "ok",
-        )
+        safety = replace_database(tmp)
+        if safety:
+            flash(
+                "Database restored. Previous database saved as "
+                f"{safety.name} under data/backups/. "
+                "Quit and reopen the app (desktop) or restart the server so the backup loads.",
+                "ok",
+            )
+        else:
+            flash(
+                "Database restored. Quit and reopen the app (desktop) or restart the server "
+                "so the backup loads.",
+                "ok",
+            )
     except ValueError as e:
         flash(f"Restore rejected: {e}", "error")
     except OSError as e:
