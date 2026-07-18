@@ -1,6 +1,5 @@
 #!/bin/bash
-# Desktop launcher: start Flask if needed, then open standalone browser window.
-# Idempotent — re-open only adds a window; server keeps running in background.
+# Desktop launcher — optimised for the common case: server already running.
 set -e
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,88 +18,56 @@ if [[ ! -x "${PYTHON}" ]]; then
   exit 1
 fi
 
-# Lightweight ping — do not download the full Summary HTML page.
-_is_our_app() {
-  local port=$1
-  local body
-  body="$(curl -sf --max-time 0.25 "http://127.0.0.1:${port}/api/desktop-alive" 2>/dev/null)" || return 1
-  printf '%s' "${body}" | grep -q 'alive'
+_ping() {
+  curl -sf --max-time 0.15 "http://127.0.0.1:${1}/api/ping" >/dev/null 2>&1
 }
 
-_code_version() {
-  # Single file mtime is enough for restart detection (fast).
-  stat -f %m "${PROJECT_DIR}/app/__init__.py" 2>/dev/null || echo 0
-}
+# --- Fast path: server already up on a known port → open UI immediately ---
+for PORT in 5001 5050 5000; do
+  if _ping "${PORT}"; then
+    exec "${OPEN_WINDOW}" "http://127.0.0.1:${PORT}"
+  fi
+done
 
-_pick_port() {
-  local p
-  for p in 5001 5050 5000; do
-    if _is_our_app "${p}"; then
-      echo "${p}"
-      return 0
-    fi
-  done
-  for p in 5001 5050 5000; do
-    if ! lsof -nP -iTCP:"${p}" -sTCP:LISTEN >/dev/null 2>&1; then
-      echo "${p}"
-      return 0
-    fi
-  done
-  return 1
-}
-
-_stop_our_servers() {
-  local pid="" p
-  [[ -f "${PID_FILE}" ]] && pid="$(cat "${PID_FILE}" 2>/dev/null)"
-  [[ -n "${pid}" ]] && kill "${pid}" 2>/dev/null || true
-  for p in 5001 5050 5000; do
-    if _is_our_app "${p}"; then
-      lsof -nP -iTCP:"${p}" -sTCP:LISTEN -t 2>/dev/null | xargs kill 2>/dev/null || true
-    fi
-  done
-  sleep 0.2
-}
-
-CURRENT_VER="$(_code_version)"
+# --- Slow path: start Flask, then open UI ---
+CURRENT_VER="$(stat -f %m "${PROJECT_DIR}/app/__init__.py" 2>/dev/null || echo 0)"
 SAVED_VER=""
 [[ -f "${VERSION_FILE}" ]] && SAVED_VER="$(cat "${VERSION_FILE}")"
 
-if [[ "${SAVED_VER}" != "${CURRENT_VER}" ]]; then
-  _stop_our_servers
+if [[ "${SAVED_VER}" != "${CURRENT_VER}" ]] && [[ -f "${PID_FILE}" ]]; then
+  kill "$(cat "${PID_FILE}")" 2>/dev/null || true
+  sleep 0.15
 fi
 
-PORT="$(_pick_port)" || {
+PORT=""
+for p in 5001 5050 5000; do
+  if ! lsof -nP -iTCP:"${p}" -sTCP:LISTEN >/dev/null 2>&1; then
+    PORT="${p}"
+    break
+  fi
+done
+if [[ -z "${PORT}" ]]; then
   osascript -e 'display alert "Bunkering Monitor" message "Ports 5000, 5001, and 5050 are all in use."' 2>/dev/null || true
   exit 1
-}
-
-URL="http://127.0.0.1:${PORT}"
-
-if _is_our_app "${PORT}"; then
-  echo "${CURRENT_VER}" >"${VERSION_FILE}"
-  lsof -nP -iTCP:"${PORT}" -sTCP:LISTEN -t 2>/dev/null | head -1 >"${PID_FILE}" || true
-  "${OPEN_WINDOW}" "${URL}"
-  exit 0
 fi
 
 cd "${PROJECT_DIR}"
 export BUNKERING_PORT="${PORT}"
 export BUNKERING_DESKTOP=1
 
-echo "[$(date '+%Y-%m-%d %H:%M:%S')] Starting server on ${URL}" >>"${LOG_FILE}"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] Starting server on http://127.0.0.1:${PORT}" >>"${LOG_FILE}"
 nohup "${PYTHON}" run.py >>"${LOG_FILE}" 2>&1 &
 echo $! >"${PID_FILE}"
 echo "${CURRENT_VER}" >"${VERSION_FILE}"
 
-for _ in $(seq 1 40); do
-  if _is_our_app "${PORT}"; then
-    "${OPEN_WINDOW}" "${URL}"
-    exit 0
+for _ in $(seq 1 50); do
+  if _ping "${PORT}"; then
+    exec "${OPEN_WINDOW}" "http://127.0.0.1:${PORT}"
   fi
-  if [[ -f "${PID_FILE}" ]] && ! kill -0 "$(cat "${PID_FILE}")" 2>/dev/null; then
+  if ! kill -0 "$(cat "${PID_FILE}")" 2>/dev/null; then
     break
   fi
-  sleep 0.15
+  sleep 0.1
 done
 
 osascript -e 'display alert "Bunkering Monitor" message "Server did not start in time. See log:\n'"${LOG_FILE}"'"' 2>/dev/null || true

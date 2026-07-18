@@ -57,6 +57,12 @@ from app.bunker_fuel import (
 bp = Blueprint("main", __name__)
 
 
+@bp.route("/api/ping")
+def api_ping():
+    """Tiny health check for the desktop launcher (no DB)."""
+    return "", 204
+
+
 @bp.route("/api/desktop-heartbeat", methods=["POST"])
 def desktop_heartbeat():
     if not desktop_enabled():
