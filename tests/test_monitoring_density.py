@@ -46,6 +46,7 @@ def test_start_uses_stored_density():
     rd = _Reading()
     rd.reading_no = 1
     rd.label = "START"
+    rd.vlsfo_time = None  # START calculates before bunkering times are set
     den, show = effective_monitoring_density(
         rd, _Slot(), FuelGradesActive(hfo=True, mgo=False), _Info(), 940.0
     )

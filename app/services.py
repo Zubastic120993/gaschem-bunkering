@@ -266,11 +266,23 @@ def effective_monitoring_density(
 def slot_time_filled(
     reading: TankReading, slot: TankMonitoringSlot, fuel_active: FuelGradesActive
 ) -> bool:
-    """True when the fuel time for this tank's grade is set on the reading row."""
+    """True when this tank's grade is active for the row.
+
+    START (reading 1) is always active so OBQ/soundings can calculate before
+    bunkering times are entered. Later rows require the grade time on the row.
+    """
     if "HFO" in slot.grade:
-        return bool(fuel_active.hfo and reading.vlsfo_time)
+        if not fuel_active.hfo:
+            return False
+        if is_start_reading(reading.reading_no, reading.label):
+            return True
+        return bool(reading.vlsfo_time)
     if "MGO" in slot.grade or "MDO" in slot.grade:
-        return bool(fuel_active.mgo and reading.lsmgo_time)
+        if not fuel_active.mgo:
+            return False
+        if is_start_reading(reading.reading_no, reading.label):
+            return True
+        return bool(reading.lsmgo_time)
     return False
 
 

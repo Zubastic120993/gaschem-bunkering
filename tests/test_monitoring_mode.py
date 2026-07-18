@@ -31,8 +31,8 @@ def _reading(no: int, vlsfo=None, lsmgo=None, values=None) -> TankReading:
 def test_mode_empty_when_hfo_time_missing():
     fuel = FuelGradesActive(hfo=True, mgo=False)
     slot = _slot(0, "HFO / VLSFO")
-    val = TankReadingValue(id=10, reading_id=1, slot_index=0, mode="Sounding")
-    rd = _reading(1, vlsfo=None, values=[val])
+    val = TankReadingValue(id=10, reading_id=2, slot_index=0, mode="Sounding")
+    rd = _reading(2, vlsfo=None, values=[val])
     assert not slot_time_filled(rd, slot, fuel)
     assert effective_monitoring_modes([rd], [slot], fuel)[10] == ""
 
@@ -52,8 +52,8 @@ def test_mode_inherits_from_row_above():
 def test_temp_empty_when_hfo_time_missing():
     fuel = FuelGradesActive(hfo=True, mgo=False)
     slot = _slot(0, "HFO / VLSFO")
-    val = TankReadingValue(id=10, reading_id=1, slot_index=0, temp_c=41.0)
-    rd = _reading(1, vlsfo=None, values=[val])
+    val = TankReadingValue(id=10, reading_id=2, slot_index=0, temp_c=41.0)
+    rd = _reading(2, vlsfo=None, values=[val])
     assert effective_monitoring_temps([rd], [slot], fuel)[10] is None
 
 

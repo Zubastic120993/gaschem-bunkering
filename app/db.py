@@ -15,6 +15,15 @@ class Base(DeclarativeBase):
     pass
 
 
+def reset_database(database_url: str) -> None:
+    """Point the app at a different SQLite file (used by tests)."""
+    global engine, DATABASE_URL
+    DATABASE_URL = database_url
+    engine.dispose()
+    engine = create_engine(DATABASE_URL, echo=False)
+    SessionLocal.configure(bind=engine)
+
+
 def _migrate_schema():
     """Lightweight SQLite migrations for existing databases."""
     from sqlalchemy import inspect, text
