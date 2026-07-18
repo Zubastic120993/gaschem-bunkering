@@ -1,32 +1,37 @@
 #!/bin/bash
-# Open URL in a standalone browser window (--app mode).
-# Usage: open-app-window.sh http://127.0.0.1:5001
+# Open URL in a standalone window. For Chrome, use a dedicated profile and a
+# watchdog that force-quits that profile when the app window is closed
+# (Chrome otherwise stays in the Dock / background).
 set -e
 
 URL="${1:?URL required}"
 CHROME_PROFILE="${HOME}/Library/Application Support/Bunkering Monitor/Chrome"
+WATCHDOG_PID_FILE="${HOME}/Library/Application Support/Bunkering Monitor/chrome-watchdog.pid"
 
-_close_bunkering_windows() {
-  # Close only bunkering app windows; leave the user's main Chrome alone.
-  osascript >/dev/null 2>&1 <<'APPLESCRIPT' || true
+_has_bunkering_window() {
+  osascript 2>/dev/null <<'APPLESCRIPT' || return 1
+tell application "System Events"
+  if not (exists process "Google Chrome") then return "no"
+end tell
 tell application "Google Chrome"
-  if not (it is running) then return
   repeat with w in (every window)
     try
-      set tabUrl to URL of active tab of w
+      set tabUrl to (URL of active tab of w) as text
       if tabUrl contains "127.0.0.1:5001" or tabUrl contains "127.0.0.1:5000" or tabUrl contains "127.0.0.1:5050" then
-        close w
+        return "yes"
       end if
+    end try
+    try
+      set wname to (name of w) as text
+      if wname contains "Bunkering" then return "yes"
     end try
   end repeat
 end tell
+return "no"
 APPLESCRIPT
 }
 
 _kill_profile_chrome() {
-  _close_bunkering_windows
-  sleep 0.3
-  # Kill leftover processes for this profile only (main + helpers).
   local pids
   pids="$(pgrep -f "user-data-dir=${CHROME_PROFILE}" 2>/dev/null || true)"
   if [[ -z "${pids}" ]]; then
@@ -34,17 +39,50 @@ _kill_profile_chrome() {
   fi
   # shellcheck disable=SC2086
   kill ${pids} 2>/dev/null || true
-  sleep 0.5
+  sleep 0.4
   pids="$(pgrep -f "user-data-dir=${CHROME_PROFILE}" 2>/dev/null || true)"
   if [[ -n "${pids}" ]]; then
     # shellcheck disable=SC2086
     kill -9 ${pids} 2>/dev/null || true
-    sleep 0.2
   fi
 }
 
+_stop_watchdog() {
+  if [[ -f "${WATCHDOG_PID_FILE}" ]]; then
+    kill "$(cat "${WATCHDOG_PID_FILE}")" 2>/dev/null || true
+    rm -f "${WATCHDOG_PID_FILE}"
+  fi
+}
+
+_start_watchdog() {
+  _stop_watchdog
+  (
+    seen=0
+    # Wait for the window to appear (up to ~15s), then quit Chrome when it goes away.
+    for _ in $(seq 1 30); do
+      if pgrep -f "user-data-dir=${CHROME_PROFILE}" >/dev/null 2>&1; then
+        break
+      fi
+      sleep 0.5
+    done
+    while pgrep -f "user-data-dir=${CHROME_PROFILE}" >/dev/null 2>&1; do
+      status="$(_has_bunkering_window | tr -d '[:space:]')"
+      if [[ "${status}" == "yes" ]]; then
+        seen=1
+      elif [[ "${seen}" -eq 1 ]]; then
+        # Window was open and is now gone — force-quit this profile only.
+        _kill_profile_chrome
+        rm -f "${WATCHDOG_PID_FILE}"
+        exit 0
+      fi
+      sleep 0.75
+    done
+    rm -f "${WATCHDOG_PID_FILE}"
+  ) >/dev/null 2>&1 &
+  echo $! >"${WATCHDOG_PID_FILE}"
+}
+
 _prepare_chrome_profile() {
-  # Stop Chrome staying alive after the last window is closed (macOS default).
   mkdir -p "${CHROME_PROFILE}/Default"
   local prefs="${CHROME_PROFILE}/Default/Preferences"
   local local_state="${CHROME_PROFILE}/Local State"
@@ -64,16 +102,11 @@ def load(path: Path) -> dict:
 
 prefs = load(prefs_path)
 prefs["background_mode"] = {"enabled": False}
-browser = prefs.setdefault("browser", {})
-browser["background_mode"] = False
-# Avoid restore / crash bubbles that keep a session around.
-session = prefs.setdefault("session", {})
-session["restore_on_startup"] = 5  # open new tab page — unused in --app, harmless
+prefs.setdefault("browser", {})["background_mode"] = False
 prefs_path.write_text(json.dumps(prefs, separators=(",", ":")), encoding="utf-8")
 
 local_state = load(local_state_path)
-bg = local_state.setdefault("background_mode", {})
-bg["enabled"] = False
+local_state.setdefault("background_mode", {})["enabled"] = False
 local_state_path.write_text(json.dumps(local_state, separators=(",", ":")), encoding="utf-8")
 PY
 }
@@ -82,10 +115,11 @@ _open_chrome() {
   local chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   [[ -x "${chrome}" ]] || return 1
 
+  _stop_watchdog
   _kill_profile_chrome
   _prepare_chrome_profile
+  sleep 0.2
 
-  # --disable-background-mode: process should exit when the app window closes.
   "${chrome}" \
     --user-data-dir="${CHROME_PROFILE}" \
     --no-first-run \
@@ -95,6 +129,8 @@ _open_chrome() {
     --disable-background-networking \
     --disable-features=BackgroundMode \
     --app="${URL}" >/dev/null 2>&1 &
+
+  _start_watchdog
   return 0
 }
 
@@ -122,9 +158,5 @@ if [[ -d "/Applications/Brave Browser.app" ]]; then
   exit 0
 fi
 
-if [[ -d "/Applications/Firefox.app" ]]; then
-  open -a Firefox --args -new-window "${URL}"
-  exit 0
-fi
-
-open -n "${URL}"
+# Last resort: default browser tab (no separate Chrome profile).
+open "${URL}"
