@@ -116,9 +116,26 @@ def init_db():
     _migrate_schema()
 
 
-def get_db():
-    db = SessionLocal()
+def get_session():
+    """Return the request-scoped SQLAlchemy session (one per Flask app context)."""
+    from flask import g
+
+    session = getattr(g, "db_session", None)
+    if session is None:
+        session = SessionLocal()
+        g.db_session = session
+    return session
+
+
+def close_session(exception=None) -> None:
+    """Close the request-scoped session; rollback if the request failed."""
+    from flask import g
+
+    session = g.pop("db_session", None)
+    if session is None:
+        return
     try:
-        yield db
+        if exception is not None:
+            session.rollback()
     finally:
-        db.close()
+        session.close()

@@ -70,6 +70,25 @@ def ensure_single_active_operation(session: Session) -> BunkeringOperation | Non
     return keeper
 
 
+def resolve_nav_operation(
+    session: Session, route_op_id: int | None = None
+) -> BunkeringOperation | None:
+    """Operation for nav/sidebar: route id if present, else active, else latest."""
+    if route_op_id is not None:
+        op = session.get(BunkeringOperation, int(route_op_id))
+        if op:
+            return op
+    op = (
+        session.query(BunkeringOperation)
+        .filter_by(status="active")
+        .order_by(BunkeringOperation.id.desc())
+        .first()
+    )
+    if op:
+        return op
+    return session.query(BunkeringOperation).order_by(BunkeringOperation.id.desc()).first()
+
+
 def set_active_operation(session: Session, op_id: int) -> BunkeringOperation | None:
     op = session.get(BunkeringOperation, op_id)
     if not op:
