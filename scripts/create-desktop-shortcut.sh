@@ -67,81 +67,11 @@ ${ICON_PLIST}</dict>
 </plist>
 EOF
 
-# Inline launcher (same pattern as ROB Calculator — no LSUIElement, no exec chain).
+# Thin wrapper — one source of truth in launch-desktop-app.sh
 cat > "${APP_PATH}/Contents/MacOS/launcher" <<EOF
 #!/bin/bash
-PROJECT="${PROJECT_DIR}"
-PYTHON="\${PROJECT}/.venv/bin/python"
-OPEN_APP="${OPEN_WINDOW}"
-LOG="${LOG_FILE}"
-SUPPORT="\${HOME}/Library/Application Support/Bunkering Monitor"
-PID_FILE="\${SUPPORT}/server.pid"
-
 export PATH="/usr/local/bin:/opt/homebrew/bin:\${PATH}"
-
-mkdir -p "\${SUPPORT}"
-
-if [[ ! -x "\${PYTHON}" ]]; then
-  osascript -e 'display alert "Bunkering Monitor" message "Missing virtualenv. Run in Terminal:\ncd \"${PROJECT_DIR}\"\npython3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt"' as critical
-  exit 1
-fi
-
-pick_port() {
-  local p url
-  for p in 5000 5001 5050; do
-    url="http://127.0.0.1:\${p}"
-    if curl -sf -o /dev/null "\${url}" 2>/dev/null; then
-      echo "\${p}"
-      return 0
-    fi
-    if ! lsof -nP -iTCP:"\${p}" -sTCP:LISTEN >/dev/null 2>&1; then
-      echo "\${p}"
-      return 0
-    fi
-  done
-  return 1
-}
-
-PORT=\$(pick_port) || {
-  osascript -e 'display alert "Bunkering Monitor" message "Ports 5000, 5001, and 5050 are all in use."' as critical
-  exit 1
-}
-
-URL="http://127.0.0.1:\${PORT}"
-VERSION_FILE="\${SUPPORT}/code.version"
-CURRENT_VER="\$(stat -f %m "\${PROJECT}/app/__init__.py" 2>/dev/null || echo 0)"
-SAVED_VER=""
-[[ -f "\${VERSION_FILE}" ]] && SAVED_VER="\$(cat "\${VERSION_FILE}")"
-
-if [[ -f "\${PID_FILE}" ]] && [[ "\${SAVED_VER}" != "\${CURRENT_VER}" ]]; then
-  kill "\$(cat "\${PID_FILE}")" 2>/dev/null || true
-  sleep 0.4
-fi
-
-if curl -sf -o /dev/null "\${URL}" 2>/dev/null && [[ "\${SAVED_VER}" == "\${CURRENT_VER}" ]]; then
-  "\${OPEN_APP}" "\${URL}"
-  exit 0
-fi
-
-cd "\${PROJECT}" || exit 1
-export BUNKERING_PORT="\${PORT}"
-export BUNKERING_DESKTOP=1
-
-echo "[\$(date '+%Y-%m-%d %H:%M:%S')] Starting server on \${URL}" >>"\${LOG}"
-nohup "\${PYTHON}" run.py >>"\${LOG}" 2>&1 &
-echo \$! >"\${PID_FILE}"
-echo "\${CURRENT_VER}" >"\${VERSION_FILE}"
-
-for _ in \$(seq 1 40); do
-  if curl -sf -o /dev/null "\${URL}" 2>/dev/null; then
-    "\${OPEN_APP}" "\${URL}"
-    exit 0
-  fi
-  sleep 0.25
-done
-
-osascript -e 'display alert "Bunkering Monitor" message "Server did not start. Check log:\n${LOG_FILE}"' as critical
-exit 1
+exec "${PROJECT_DIR}/scripts/launch-desktop-app.sh"
 EOF
 
 chmod +x "${APP_PATH}/Contents/MacOS/launcher"
