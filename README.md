@@ -2,6 +2,21 @@
 
 Flask web application replicating the **Bunkering_Monitoring_Final_macr.xlsm** workbook for MV Gaschem Europe.
 
+**Repository:** https://github.com/Zubastic120993/gaschem-bunkering
+
+## Download
+
+1. Open **[Releases](https://github.com/Zubastic120993/gaschem-bunkering/releases)**
+2. Download **Source code (zip)** for the latest release
+3. Unzip, then follow **Setup** below
+
+Or clone:
+
+```bash
+git clone https://github.com/Zubastic120993/gaschem-bunkering.git
+cd gaschem-bunkering
+```
+
 ## Features
 
 - Vessel defaults and tank capacity master data
