@@ -1,29 +1,44 @@
-#!/bin/zsh
+#!/bin/bash
 # Open URL in a standalone browser window (--app mode).
-# Usage: open-app-window.sh http://127.0.0.1:5000
+# Usage: open-app-window.sh http://127.0.0.1:5001
 set -e
 
 URL="${1:?URL required}"
 CHROME_PROFILE="${HOME}/Library/Application Support/Bunkering Monitor/Chrome"
 
+_kill_profile_chrome() {
+  # Quit leftover Chrome from this app profile so relaunch always shows a window
+  # and closing that window fully exits Chrome (no zombie "session").
+  local pids
+  pids="$(pgrep -f "user-data-dir=${CHROME_PROFILE}" 2>/dev/null || true)"
+  if [[ -n "${pids}" ]]; then
+    # shellcheck disable=SC2086
+    kill ${pids} 2>/dev/null || true
+    sleep 0.4
+    # shellcheck disable=SC2086
+    kill -9 ${pids} 2>/dev/null || true
+  fi
+}
+
 _open_chrome() {
   local chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  [[ -x "$chrome" ]] || return 1
+  [[ -x "${chrome}" ]] || return 1
   mkdir -p "${CHROME_PROFILE}"
-  # Direct binary + dedicated profile (avoids bouncing the main Chrome dock icon).
-  "$chrome" \
+  _kill_profile_chrome
+  # Dedicated profile + --app = one window; closing it quits this Chrome instance.
+  "${chrome}" \
     --user-data-dir="${CHROME_PROFILE}" \
     --no-first-run \
     --no-default-browser-check \
     --disable-session-crashed-bubble \
-    --app="${URL}" &
+    --new-window \
+    --app="${URL}" >/dev/null 2>&1 &
   return 0
 }
 
 _open_with_open() {
   local app_name=$1
-  shift
-  open -na "${app_name}" --args "$@" --app="${URL}"
+  open -na "${app_name}" --args --app="${URL}"
 }
 
 if _open_chrome; then
