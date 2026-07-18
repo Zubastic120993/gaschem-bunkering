@@ -287,6 +287,7 @@ function initMonitoringLiveCalc() {
     }
   };
 
+  let lastCalcErrorAt = 0;
   const refresh = debounce(async () => {
     if (typeof window.syncAllMonitoringRows === 'function') {
       window.syncAllMonitoringRows();
@@ -296,10 +297,21 @@ function initMonitoringLiveCalc() {
         method: 'POST',
         body: new FormData(form),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        const now = Date.now();
+        if (now - lastCalcErrorAt > 4000) {
+          lastCalcErrorAt = now;
+          showPageToast('Live calc failed — check values or reload', false);
+        }
+        return;
+      }
       applyCalc(await res.json());
     } catch (_) {
-      /* offline / dev */
+      const now = Date.now();
+      if (now - lastCalcErrorAt > 4000) {
+        lastCalcErrorAt = now;
+        showPageToast('Live calc failed — check connection', false);
+      }
     }
   }, 300);
 
@@ -469,17 +481,22 @@ function initPageAjaxSave() {
       btn.disabled = true;
       try {
         const res = await fetch(url, { method: 'POST', body: new FormData(form) });
-        const data = res.ok ? await res.json().catch(() => ({})) : {};
+        let data = {};
+        try {
+          data = await res.json();
+        } catch (_) {
+          data = {};
+        }
         if (res.ok) {
-          showPageToast(msg, true);
+          showPageToast(data.message || msg, true);
           if (form.dataset.saveKind === 'plan') {
             applyBunkerPlanRows(data.rows);
           }
         } else {
-          showPageToast('Save failed — try again', false);
+          showPageToast(data.error || data.message || `Save failed (${res.status})`, false);
         }
       } catch (_) {
-        showPageToast('Save failed — try again', false);
+        showPageToast('Save failed — check connection', false);
       } finally {
         btn.disabled = false;
       }
