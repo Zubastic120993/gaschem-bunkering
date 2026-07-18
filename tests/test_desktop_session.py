@@ -55,7 +55,7 @@ def test_desktop_stop_route_schedules_shutdown(monkeypatch):
 
     from app import create_app
 
-    app = create_app()
+    app = create_app(testing=True)
     client = app.test_client()
     res = client.post("/api/desktop-stop")
     assert res.status_code == 204
@@ -69,7 +69,7 @@ def test_desktop_apis_404_when_not_desktop(monkeypatch):
 
     from app import create_app
 
-    app = create_app()
+    app = create_app(testing=True)
     client = app.test_client()
     assert client.post("/api/desktop-heartbeat").status_code == 404
     assert client.post("/api/desktop-stop").status_code == 404

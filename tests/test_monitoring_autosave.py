@@ -47,7 +47,7 @@ def test_monitoring_autosave_persists_row_values():
     session.close()
 
     v_start_id, v_row3_id, start_id, row3_id = ids
-    app = create_app()
+    app = create_app(testing=True)
     client = app.test_client()
 
     form = {

@@ -37,6 +37,8 @@ Open **Data** in the navigation bar:
 
 Optional: set `BUNKERING_SECRET_KEY` (or `FLASK_SECRET_KEY`) in the environment. If unset, a key is created once under `~/Library/Application Support/Bunkering Monitor/secret_key` on macOS.
 
+POST forms and AJAX include a CSRF token. Schema changes use **Alembic** (`migrations/`); the app runs `alembic upgrade head` on startup.
+
 ### Desktop shortcut (macOS)
 
 One-time setup:
@@ -59,7 +61,7 @@ This creates **`~/Desktop/Start Bunkering Monitor.app`**.
 
 **Double-click flow**
 
-1. `curl` checks `/api/ping` on **5001**, then 5050, then 5000
+1. `curl` checks `/api/identify` for `"app":"gaschem-bunkering"` on **5001**, then 5050, then 5000
 2. If up → `scripts/open-app-window.sh` (Chrome `--app`, Edge fallback)
 3. If down → `nohup python run.py` in background, poll until ready, then open window
 
@@ -88,6 +90,7 @@ pytest tests/ -v
 
 - `app/` — Flask routes, models, templates, Excel/sound-report orchestration
 - `core/` — Pure calculation engine (no `app` imports)
+- `migrations/` — Alembic schema revisions (applied on startup)
 - `scripts/create-desktop-shortcut.sh` — macOS `.app` on Desktop
 - `scripts/launch-desktop-app.sh` — idempotent server + window open
 - `scripts/open-app-window.sh` — browser `--app` window

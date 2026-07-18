@@ -1,3 +1,30 @@
+function csrfToken() {
+  return document.querySelector('meta[name="csrf-token"]')?.content || '';
+}
+
+function csrfHeaders(extra = {}) {
+  const token = csrfToken();
+  const headers = { ...extra };
+  if (token) headers['X-CSRFToken'] = token;
+  return headers;
+}
+
+function ensureCsrfOnForms() {
+  const token = csrfToken();
+  if (!token) return;
+  document.querySelectorAll('form').forEach((form) => {
+    if (form.method && form.method.toLowerCase() !== 'post') return;
+    let input = form.querySelector('input[name="csrf_token"]');
+    if (!input) {
+      input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'csrf_token';
+      form.prepend(input);
+    }
+    input.value = token;
+  });
+}
+
 /** Live fuel volume preview on Bunker Info page */
 function initFuelVolumePreview() {
   const form = document.getElementById('bunker-info-form');
@@ -76,7 +103,7 @@ function initFuelVolumePreview() {
     try {
       const res = await fetch('/api/vol-at-load', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: csrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(readPayload()),
       });
       if (!res.ok) return;
@@ -117,7 +144,7 @@ document.querySelectorAll('[data-recalc]').forEach((el) => {
     if (!opId) return;
     const res = await fetch('/api/recalc', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: csrfHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ operation_id: parseInt(opId, 10) }),
     });
     if (res.ok) console.log('Recalculated', await res.json());
@@ -293,8 +320,10 @@ function initMonitoringLiveCalc() {
       window.syncAllMonitoringRows();
     }
     try {
+      ensureCsrfOnForms();
       const res = await fetch(`/operation/${opId}/monitoring/calc`, {
         method: 'POST',
+        headers: csrfHeaders(),
         body: new FormData(form),
       });
       if (!res.ok) {
@@ -383,6 +412,7 @@ function initMonitoringDensity() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  ensureCsrfOnForms();
   initFuelVolumePreview();
   initMonitoringDensity();
   initMonitoringMode();
@@ -480,7 +510,12 @@ function initPageAjaxSave() {
       }
       btn.disabled = true;
       try {
-        const res = await fetch(url, { method: 'POST', body: new FormData(form) });
+        ensureCsrfOnForms();
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: csrfHeaders(),
+          body: new FormData(form),
+        });
         let data = {};
         try {
           data = await res.json();

@@ -29,7 +29,7 @@ def test_monitoring_survives_missing_hfo_load_temp():
     finally:
         session.close()
 
-    app = create_app()
+    app = create_app(testing=True)
     client = app.test_client()
     assert client.get(f"/operation/{op_id}/monitoring").status_code == 200
     assert client.get("/").status_code == 200
@@ -61,7 +61,7 @@ def test_monitoring_post_accepts_comma_decimal_trim():
     v_start_id = v_start.id
     session.close()
 
-    app = create_app()
+    app = create_app(testing=True)
     client = app.test_client()
     form = {
         f"trim_{start_id}": "3,5",

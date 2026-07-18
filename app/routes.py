@@ -61,10 +61,19 @@ from app.bunker_fuel import (
 bp = Blueprint("main", __name__)
 
 
+APP_IDENTITY = "gaschem-bunkering"
+
+
 @bp.route("/api/ping")
 def api_ping():
-    """Tiny health check for the desktop launcher (no DB)."""
+    """Tiny health check (no DB). Prefer /api/identify for launcher attach."""
     return "", 204
+
+
+@bp.route("/api/identify")
+def api_identify():
+    """Bunkering-specific identity probe for the desktop launcher."""
+    return jsonify({"ok": True, "app": APP_IDENTITY})
 
 
 @bp.route("/api/desktop-heartbeat", methods=["POST"])
@@ -77,7 +86,9 @@ def desktop_heartbeat():
 
 @bp.route("/api/desktop-alive")
 def desktop_alive():
-    return jsonify({"alive": desktop_is_alive()})
+    return jsonify(
+        {"alive": desktop_is_alive(), "ok": True, "app": APP_IDENTITY}
+    )
 
 
 @bp.route("/api/desktop-stop", methods=["POST"])

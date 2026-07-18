@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}Bunkering Monitor{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -60,13 +61,17 @@
     (function () {
       const heartbeatUrl = '{{ url_for("main.desktop_heartbeat") }}';
       const stopUrl = '{{ url_for("main.desktop_stop") }}';
-      const ping = () => fetch(heartbeatUrl, { method: 'POST', keepalive: true });
+      const csrfHeaders = () => {
+        const t = document.querySelector('meta[name="csrf-token"]')?.content;
+        return t ? { 'X-CSRFToken': t } : {};
+      };
+      const ping = () => fetch(heartbeatUrl, { method: 'POST', keepalive: true, headers: csrfHeaders() });
       ping();
       setInterval(ping, 1500);
       const quitBtn = document.getElementById('desktop-quit');
       if (quitBtn) {
         quitBtn.addEventListener('click', () => {
-          fetch(stopUrl, { method: 'POST', keepalive: true }).catch(() => {});
+          fetch(stopUrl, { method: 'POST', keepalive: true, headers: csrfHeaders() }).catch(() => {});
           window.close();
           setTimeout(() => {
             document.body.innerHTML =

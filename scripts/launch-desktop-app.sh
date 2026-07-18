@@ -18,8 +18,11 @@ if [[ ! -x "${PYTHON}" ]]; then
   exit 1
 fi
 
+# Only attach to this app — not a random HTTP service on the port.
 _ping() {
-  curl -sf --max-time 0.15 "http://127.0.0.1:${1}/api/ping" >/dev/null 2>&1
+  local body
+  body="$(curl -sf --max-time 0.2 "http://127.0.0.1:${1}/api/identify" 2>/dev/null)" || return 1
+  [[ "${body}" == *"gaschem-bunkering"* ]]
 }
 
 # --- Fast path: server already up on a known port → open UI immediately ---

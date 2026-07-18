@@ -1,0 +1,9 @@
+Alembic migrations for Gaschem Bunkering.
+
+Runtime applies `alembic upgrade head` from `app.db.init_db()` after `create_all`.
+
+Create a new revision (from project root, venv active):
+
+    alembic revision -m "describe change"
+
+Prefer additive SQLite-safe changes (ADD COLUMN) with existence checks.

@@ -3,17 +3,21 @@ from pathlib import Path
 
 from flask import Flask
 
+from app.csrf import init_csrf
 from app.db import close_session, init_db
 from app.secret_key import load_or_create_secret_key
 
 
-def create_app():
+def create_app(*, testing: bool = False):
     app = Flask(__name__)
+    app.config["TESTING"] = testing
     app.config["SECRET_KEY"] = load_or_create_secret_key()
     app.config["JSON_SORT_KEYS"] = False
     # Desktop mode runs without debug/reloader — keep templates/static fresh.
     app.config["TEMPLATES_AUTO_RELOAD"] = True
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
+    if testing:
+        app.config["CSRF_ENABLED"] = False
 
     init_db()
 
@@ -21,6 +25,7 @@ def create_app():
     from app.routes import bp
 
     app.register_blueprint(bp)
+    init_csrf(app)
     ensure_watchdog()
 
     @app.teardown_appcontext

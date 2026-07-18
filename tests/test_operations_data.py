@@ -35,7 +35,7 @@ def test_index_without_bunker_info():
         op = BunkeringOperation(name="No info yet", status="active")
         session.add(op)
         session.commit()
-        app = create_app()
+        app = create_app(testing=True)
         with app.test_client() as client:
             r = client.get("/")
             assert r.status_code == 200

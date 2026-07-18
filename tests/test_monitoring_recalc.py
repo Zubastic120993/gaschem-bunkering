@@ -61,7 +61,7 @@ def _setup_operation():
 
 def test_monitoring_calc_updates_vol_by_snd_when_snd_changes():
     op_id, v_start_id, v_row2_id, start_id, row2_id = _setup_operation()
-    app = create_app()
+    app = create_app(testing=True)
     client = app.test_client()
 
     form = {
