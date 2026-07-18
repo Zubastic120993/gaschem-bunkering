@@ -50,16 +50,17 @@ This creates **`~/Desktop/Start Bunkering Monitor.app`**.
 | Concern | Behaviour |
 |--------|-----------|
 | Looks like an app | macOS `.app` bundle + browser `--app` window |
-| Open | Start Flask on **5000** (falls back to **5001** / **5050**) if needed → open standalone window |
-| Re-open | If server is already up, opens another window only |
-| Close window | Window closes; **server keeps running** in background |
-| Code updates | Re-launch restarts the server when `app/` or `core/` Python files change |
-| Stop server | `lsof -ti:5001 \| xargs kill` — check log for which port was used |
+| Open | Start Flask on **5001** (falls back to **5050** / **5000**) if needed → open standalone window |
+| Re-open | If server is already up, focuses the existing window (or opens one) |
+| Quit | Nav **Quit** stops the Flask server and closes the window |
+| Close window | Heartbeats stop; server exits after ~12s idle |
+| Code updates | Re-launch restarts the server when app Python mtime changes |
+| Force stop | `lsof -ti:5001 \| xargs kill` — check log for which port was used |
 
 **Double-click flow**
 
-1. `curl` checks `http://127.0.0.1:5000` (then 5001, 5050 if busy)
-2. If up → `scripts/open-app-window.sh` (Chrome/Edge/Chromium/Brave/Firefox fallback)
+1. `curl` checks `/api/ping` on **5001**, then 5050, then 5000
+2. If up → `scripts/open-app-window.sh` (Chrome `--app`, Edge fallback)
 3. If down → `nohup python run.py` in background, poll until ready, then open window
 
 **Logs:** `~/Library/Logs/Bunkering Monitor.log`  

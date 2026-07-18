@@ -17,9 +17,11 @@ def create_app():
 
     init_db()
 
+    from app.desktop_session import ensure_watchdog
     from app.routes import bp
 
     app.register_blueprint(bp)
+    ensure_watchdog()
 
     @app.teardown_appcontext
     def _teardown_db(exception=None):

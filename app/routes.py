@@ -39,6 +39,7 @@ from app.desktop_session import (
     is_alive as desktop_is_alive,
     record_heartbeat,
     record_stop,
+    schedule_shutdown,
 )
 from app.tanks import (
     ensure_monitoring_scaffold,
@@ -83,6 +84,7 @@ def desktop_stop():
     if not desktop_enabled():
         return "", 404
     record_stop()
+    schedule_shutdown()
     return "", 204
 
 
