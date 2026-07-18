@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date, datetime
 from pathlib import Path
 
@@ -9,6 +10,13 @@ from sqlalchemy.orm import Session
 
 from app.db import DATA_DIR, engine
 from app.models import BunkeringOperation, BunkerInfo
+
+_SQLITE_MAGIC = b"SQLite format 3\x00"
+_REQUIRED_TABLES = (
+    "bunkering_operations",
+    "bunker_info",
+    "tank_capacities",
+)
 
 
 def operation_name_from_bunker_info(info: BunkerInfo) -> str | None:
@@ -94,8 +102,44 @@ def backup_filename() -> str:
     return f"bunkering_backup_{stamp}.db"
 
 
+def validate_sqlite_backup(path: Path) -> None:
+    """Raise ValueError if path is not a usable bunkering SQLite database."""
+    if not path.is_file():
+        raise ValueError("Backup file not found")
+    size = path.stat().st_size
+    if size < 100:
+        raise ValueError("Backup file looks empty or invalid")
+    header = path.read_bytes()[:16]
+    if header != _SQLITE_MAGIC:
+        raise ValueError("File is not a valid SQLite database")
+
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    except sqlite3.Error as e:
+        raise ValueError(f"Cannot open SQLite database: {e}") from e
+    try:
+        row = conn.execute("PRAGMA integrity_check").fetchone()
+        if not row or str(row[0]).lower() != "ok":
+            detail = row[0] if row else "unknown error"
+            raise ValueError(f"SQLite integrity check failed: {detail}")
+        names = {
+            r[0]
+            for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        missing = [t for t in _REQUIRED_TABLES if t not in names]
+        if missing:
+            raise ValueError(
+                "Backup is missing required tables: " + ", ".join(missing)
+            )
+    finally:
+        conn.close()
+
+
 def replace_database(upload_path: Path) -> None:
-    """Replace live DB file (caller must restart app after)."""
+    """Replace live DB file after validation (caller should restart app after)."""
+    validate_sqlite_backup(upload_path)
     engine.dispose()
     dest = database_path()
     dest.write_bytes(upload_path.read_bytes())

@@ -4,11 +4,12 @@ from pathlib import Path
 from flask import Flask
 
 from app.db import init_db
+from app.secret_key import load_or_create_secret_key
 
 
 def create_app():
     app = Flask(__name__)
-    app.config["SECRET_KEY"] = "dev-bunkering-key"
+    app.config["SECRET_KEY"] = load_or_create_secret_key()
     app.config["JSON_SORT_KEYS"] = False
     # Desktop mode runs without debug/reloader — keep templates/static fresh.
     app.config["TEMPLATES_AUTO_RELOAD"] = True

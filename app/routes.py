@@ -251,18 +251,21 @@ def data_restore():
     tmp = Path(tempfile.mkdtemp()) / "restore.db"
     try:
         upload.save(tmp)
-        if tmp.stat().st_size < 100:
-            flash("Backup file looks empty or invalid", "error")
-            return redirect(url_for("main.operations_list"))
         replace_database(tmp)
         flash(
-            "Database restored. Stop the app (Ctrl+C) and start it again to load the backup.",
+            "Database restored. Quit and reopen the app (or restart the server) to load the backup.",
             "ok",
         )
+    except ValueError as e:
+        flash(f"Restore rejected: {e}", "error")
     except OSError as e:
         flash(f"Restore failed: {e}", "error")
     finally:
         tmp.unlink(missing_ok=True)
+        try:
+            tmp.parent.rmdir()
+        except OSError:
+            pass
     return redirect(url_for("main.operations_list"))
 
 
