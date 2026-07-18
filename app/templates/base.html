@@ -38,6 +38,9 @@
       <a href="{{ url_for('main.operations_list') }}"
          class="{% if ep in ('main.operations_list', 'main.operation_open', 'main.operation_activate', 'main.operation_rename', 'main.operation_delete', 'main.data_backup', 'main.data_restore') %}active{% endif %}">Data</a>
       <a href="{{ url_for('main.operation_new') }}" class="nav-cta">+ New Operation</a>
+      {% if desktop_mode %}
+      <button type="button" class="nav-quit" id="desktop-quit" title="Close window">Quit</button>
+      {% endif %}
     </nav>
   </header>
   <main class="content">
@@ -59,6 +62,14 @@
       const ping = () => fetch(heartbeatUrl, { method: 'POST', keepalive: true });
       ping();
       setInterval(ping, 1500);
+      const quitBtn = document.getElementById('desktop-quit');
+      if (quitBtn) {
+        quitBtn.addEventListener('click', () => {
+          window.close();
+          // Fallback if the browser blocks window.close()
+          setTimeout(() => { document.body.innerHTML = '<p style="padding:2rem;font:16px sans-serif">Window closed. You can quit this Chrome app from the Dock (right-click → Quit).</p>'; }, 200);
+        });
+      }
     })();
   </script>
   {% endif %}

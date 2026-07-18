@@ -122,6 +122,24 @@ body {
   border-color: rgba(255, 255, 255, 0.5);
 }
 
+.topbar nav .nav-quit {
+  margin-left: var(--space-2);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: var(--radius);
+  padding: 0.35rem 0.75rem;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.topbar nav .nav-quit:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
 /* ——— Page layout ——— */
 .content {
   padding: var(--space-5) var(--space-6);
