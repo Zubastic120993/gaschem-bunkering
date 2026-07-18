@@ -1,4 +1,4 @@
-"""Build the bunkering operation Excel workbook."""
+"""Build the bunkering operation Excel workbook from prepared domain data."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from pathlib import Path
 
 from openpyxl import Workbook
 
-from app.services import build_monitoring_state, compute_operation_plan
 from core.excel_export.helpers import _bunkered_by_tank, _fmt_display_date
 from core.excel_export.sheets import (
     _add_bunker_info_validation,
@@ -26,16 +25,18 @@ from core.excel_export.styles import (
     _REPORT_COLS,
     _SUMMARY_COLS,
 )
-from core.sound_report import build_sound_ullage_report
 
-def export_operation_to_xlsx(session, operation) -> Path:
-    info = operation.bunker_info
-    plan = compute_operation_plan(session, operation)
-    state = build_monitoring_state(session, operation)
-    dash = state["summary"]
-    from app.models import VesselDefault
 
-    vessel = session.query(VesselDefault).first()
+def build_operation_workbook(
+    *,
+    operation_id: int,
+    info,
+    plan,
+    summary,
+    vessel,
+    report_rows,
+) -> Path:
+    """Write all report sheets. Callers supply plan/summary/report (no app imports)."""
     vessel_name = vessel.vessel_name if vessel and vessel.vessel_name else ""
     export_date = (
         info.date_start.strftime("%Y-%m-%d")
@@ -43,15 +44,15 @@ def export_operation_to_xlsx(session, operation) -> Path:
         else date.today().strftime("%Y-%m-%d")
     )
 
-    vol_by_tank = _bunkered_by_tank(dash.by_volume)
-    snd_by_tank = _bunkered_by_tank(dash.by_soundings)
+    vol_by_tank = _bunkered_by_tank(summary.by_volume)
+    snd_by_tank = _bunkered_by_tank(summary.by_soundings)
 
     wb = Workbook()
     ws = wb.active
     ws.title = "Summary"
     summary_last_row = _write_summary_sheet(
         ws,
-        dash,
+        summary,
         vol_by_tank=vol_by_tank,
         snd_by_tank=snd_by_tank,
         info=info,
@@ -67,10 +68,11 @@ def export_operation_to_xlsx(session, operation) -> Path:
     )
 
     plan_by_tank = {p.tank_id: p for p in plan}
-    report_rows = build_sound_ullage_report(session, operation)
 
     ws2 = wb.create_sheet("Bunker Info")
-    info_last_row, hfo_row, mgo_row = _write_bunker_info_sheet(ws2, info, vessel, report_rows)
+    info_last_row, hfo_row, mgo_row = _write_bunker_info_sheet(
+        ws2, info, vessel, report_rows
+    )
     _apply_print_layout(
         ws2,
         vessel_name=vessel_name,
@@ -131,7 +133,6 @@ def export_operation_to_xlsx(session, operation) -> Path:
     ws6 = wb.create_sheet("Changelog")
     _write_changelog_sheet(ws6)
 
-    tmp = Path(tempfile.mkdtemp()) / f"bunkering_{EXPORT_VERSION}_{operation.id}.xlsx"
+    tmp = Path(tempfile.mkdtemp()) / f"bunkering_{EXPORT_VERSION}_{operation_id}.xlsx"
     wb.save(tmp)
     return tmp
-

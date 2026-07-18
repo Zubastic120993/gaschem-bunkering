@@ -8,7 +8,8 @@ import pytest
 from app.db import SessionLocal, init_db
 from app.models import BunkerInfo, BunkerPlanRow, BunkeringOperation
 from app.tanks import ensure_monitoring_scaffold, sync_monitoring_slots
-from core.excel_export import _LEFT_GUTTER_WIDTH, export_operation_to_xlsx
+from app.export import export_operation_to_xlsx
+from core.excel_export import _LEFT_GUTTER_WIDTH
 
 _DATA_COL = 2  # column B — content starts after narrow gutter in A
 

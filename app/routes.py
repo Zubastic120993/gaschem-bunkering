@@ -48,7 +48,7 @@ from app.tanks import (
     sync_plan_rows,
     sync_active_operation_tanks,
 )
-from core.excel_export import EXPORT_VERSION, export_operation_to_xlsx
+from app.export import EXPORT_VERSION, export_operation_to_xlsx
 from core.trends import build_trends_data
 from app.bunker_fuel import (
     fuel_grade_view,

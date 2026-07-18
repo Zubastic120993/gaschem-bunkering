@@ -1,6 +1,6 @@
-"""Excel export package — public API matches the former excel_export module."""
+"""Excel export package — pure workbook builders (no app/ ORM imports)."""
 
 from core.excel_export.styles import EXPORT_VERSION, _LEFT_GUTTER_WIDTH
-from core.excel_export.workbook import export_operation_to_xlsx
+from core.excel_export.workbook import build_operation_workbook
 
-__all__ = ["EXPORT_VERSION", "export_operation_to_xlsx", "_LEFT_GUTTER_WIDTH"]
+__all__ = ["EXPORT_VERSION", "build_operation_workbook", "_LEFT_GUTTER_WIDTH"]
