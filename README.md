@@ -20,7 +20,7 @@ Flask web application replicating the **Bunkering_Monitoring_Final_macr.xlsm** w
 cd ~/Projects/gaschem-bunkering
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt   # exact pins for reproducible installs
 python scripts/import_workbook.py "/path/to/Bunkering_Monitoring_Final_macr.xlsm"
 flask --app run.py run --debug
 ```
