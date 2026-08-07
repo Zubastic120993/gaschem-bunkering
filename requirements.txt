@@ -6,4 +6,4 @@ Mako==1.3.12
 openpyxl==3.1.5
 python-dateutil==2.9.0.post0
 pytest==9.0.3
-marine-calc @ git+https://github.com/Zubastic120993/marine-calc.git@v0.2.0
+marine-calc @ git+https://github.com/Zubastic120993/marine-calc.git@v0.3.0

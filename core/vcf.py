@@ -1,8 +1,9 @@
-"""ASTM Table 54B volume correction factor (VCF_54B)."""
+"""ASTM Table 54B volume correction factor (VCF_54B) and Table 56 (WCF)."""
 
 from __future__ import annotations
 
 from marine_calc import vcf_54b as _vcf_54b_marine_calc
+from marine_calc import wcf_56_precise as _wcf_56_marine_calc
 
 
 def vcf_54b(density_15: float, temp_c: float) -> float:
@@ -20,6 +21,16 @@ def vcf_54b(density_15: float, temp_c: float) -> float:
     return round(vcf, 6)
 
 
+def wcf_56(density_15: float) -> float:
+    """
+    ASTM Table 56 — weight-in-air correction (physics-derived, marine-calc
+    wcf_56_precise). Returns 1.0 (no correction) if density is unknown/invalid.
+    """
+    if not density_15 or density_15 <= 0:
+        return 1.0
+    return round(_wcf_56_marine_calc(float(density_15)), 6)
+
+
 def vol_at_load_mt(
     ordered_mt: float, density_15: float, load_temp_c: float | None
 ) -> float:
@@ -27,4 +38,5 @@ def vol_at_load_mt(
     if not ordered_mt or not density_15 or load_temp_c is None:
         return 0.0
     vcf = vcf_54b(density_15, load_temp_c)
-    return ordered_mt * 1000.0 / (vcf * density_15)
+    wcf = wcf_56(density_15)
+    return ordered_mt * 1000.0 / (vcf * density_15 * wcf)

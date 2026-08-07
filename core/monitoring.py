@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from core.sounding import SoundingRow, volume_from_sounding
-from core.vcf import vcf_54b
+from core.vcf import vcf_54b, wcf_56
 
 
 @dataclass
@@ -28,7 +28,8 @@ def mass_from_volume_vcf(
     if volume_m3 is None or density is None or temp_c is None:
         return None
     vcf = vcf_54b(density, temp_c)
-    return volume_m3 * vcf * density / 1000.0
+    wcf = wcf_56(density)
+    return volume_m3 * vcf * density * wcf / 1000.0
 
 
 def bunkering_mass_total(
